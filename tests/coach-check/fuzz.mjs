@@ -1,5 +1,5 @@
 // Plays hands with random actions and checks every piece of advice for things that can never be right.
-// Run: node tests/coach-check/fuzz.mjs [hands] [first seed]
+// Run: node tests/coach-check/fuzz.mjs [hands] [first seed] [preflop]   (preflop: only that street, which is quick)
 import process from 'node:process';
 import {equity} from './equity.mjs';
 import {applyAction, dealHand, legalActions} from '../../src/model/game.ts';
@@ -9,6 +9,7 @@ import {noReads} from '../../src/model/reads.ts';
 
 const hands = Number(process.argv[2] ?? 60);
 const first = Number(process.argv[3] ?? 1);
+const preflopOnly = process.argv[4] === 'preflop';
 const makeDice = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -24,11 +25,11 @@ for (let seed = first; seed < first + hands; seed++) {
   const players = [2, 6, 9][seed % 3];
   let state = dealHand({players, button: Math.floor(dice() * players), randomState: seed});
   const path = [];
-  while (state.turn !== null) {
+  while (state.turn !== null && !(preflopOnly && state.street !== 'preflop')) {
     const seat = state.turn;
     const legal = legalActions(state);
     const pot = state.seats.reduce((x, s) => x + s.total, 0);
-    if (state.street !== 'preflop') {
+    if (preflopOnly || state.street !== 'preflop') {
       const view = viewFor(state, seat);
       const report = (kind, detail) => {
         const list = found.get(kind) ?? [];
@@ -69,6 +70,31 @@ for (let seed = first; seed < first + hands; seed++) {
             report('value above everything there is to win', `$${o.expectedValue.toFixed(1)} of $${cap}`);
         }
         const {equity: eq, potOdds} = a.numbers;
+        if (a.best.type === 'raise') {
+          const {min, max} = legal.raise ?? {min: Infinity, max: -Infinity};
+          if (a.best.to < min || a.best.to > max || !Number.isInteger(a.best.to))
+            report('illegal size', JSON.stringify(a.best));
+          const share = (a.best.to - state.toMatch) / (pot + legal.callAmount);
+          if (share > 3) report('a raise of more than three pots', `${JSON.stringify(a.best)} into $${pot}`);
+        }
+        const bestValue = Math.max(...a.options.map((o) => o.expectedValue));
+        if (bestValue - best.expectedValue > Math.max(1, 0.05 * pot))
+          report(
+            'the pick is worth less than another option',
+            a.options.map((o) => `${o.action.type}${o.action.to ?? ''} $${o.expectedValue.toFixed(1)}`).join(', '),
+          );
+        if (a.best.type === 'fold' && eq !== null && potOdds !== null && eq > potOdds + 0.2)
+          report(
+            'folds with far more equity than the price needs',
+            `${(eq * 100).toFixed(0)}% for ${(potOdds * 100).toFixed(0)}%, ${a.why}`,
+          );
+        if (a.best.type === 'call' && eq !== null && potOdds !== null && eq < potOdds - 0.12)
+          report(
+            'calls with far less equity than the price needs',
+            `${(eq * 100).toFixed(0)}% for ${(potOdds * 100).toFixed(0)}%, ${a.why}`,
+          );
+        if (/big blinds/.test(all))
+          report('words: big blinds instead of dollars', all.match(/[^.]*big blinds[^.]*/)[0]);
         const showdownCall = a.options.find((o) => o.action.type === 'call');
         if (
           state.street === 'river' &&
