@@ -25,7 +25,8 @@
   } = $props();
 
   const CHIP_PX = 18;
-  const TALLEST = 6;
+  /** one tall column clear of the plate's text; yours are two short ones, under the bet of the seat above */
+  const pile = (amount: number) => (seat === HUMAN ? stacked(chipsFor(amount), 6, 2) : stacked(chipsFor(amount), 9, 1));
   const WORD: Record<string, string> = {fold: 'Fold', check: 'Check', call: 'Call', raise: 'Raise'};
   const state = $derived(game.seats[seat]);
   const spot = $derived(geometry.seats[seat]);
@@ -52,7 +53,7 @@
 
 {#each state.bet && !game.result ? [game.street] : [] as street (street)}
   <span class={place} data-bet={state.bet} in:betOut={source} out:chipsToPot={geometry.pot}>
-    <Chips columns={stacked(chipsFor(state.bet), TALLEST, 2)} width={CHIP_PX} /><span {@attach pulse(state.bet)}>
+    <Chips columns={pile(state.bet)} width={CHIP_PX} /><span {@attach pulse(state.bet)}>
       {money(state.bet)}
     </span>
   </span>
@@ -62,7 +63,7 @@
 {/if}
 {#if table.pot !== 'middle' && winnings}
   <span class={[place, 'won']} in:potToWinner={geometry.pot} out:popOut>
-    <Chips columns={stacked(chipsFor(winnings), TALLEST, 2)} width={CHIP_PX} />+{money(winnings)}
+    <Chips columns={pile(winnings)} width={CHIP_PX} />+{money(winnings)}
   </span>
 {/if}
 
