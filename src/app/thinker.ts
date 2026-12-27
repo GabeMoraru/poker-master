@@ -1,6 +1,6 @@
 /* Asks the engine (thinker.worker.ts) for advice and for the bots' moves, one question at a time, in order. */
 import type {Advice} from '../model/advice.ts';
-import type {Character, Difficulty} from '../model/bots.ts';
+import type {Character, Difficulty} from '../model/characters.ts';
 import type {Action} from '../model/game.ts';
 import type {Reads} from '../model/reads.ts';
 import type {PlayerView} from '../model/view.ts';

@@ -5,6 +5,7 @@ export const STORAGE_KEYS = {
   settings: 'poker.settings.v1',
   game: 'poker.game.v1',
   stats: 'poker.stats.v1',
+  safeArea: 'poker.safeArea.v1',
   /** true once the Add to Home Screen guide has opened by itself (it does so once, on a first visit in Safari) */
   homeScreenGuideOffered: 'poker.homeScreenGuideOffered.v1',
 } as const;

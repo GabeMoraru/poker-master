@@ -83,8 +83,9 @@
 
   /* the screen's height: svh in Safari (its toolbars come and go); lvh on the Home Screen, see below */
   --screen: 100svh;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* --last-safe-*: the last launch's insets (app/safeArea.ts) */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--last-safe-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--last-safe-bottom, 0px));
 
   color-scheme: dark;
   accent-color: var(--mustard);
