@@ -34,6 +34,8 @@ export interface SolveSpec {
   from?: {player: 0 | 1; put: [number, number]; lastRaise: number; raises: number};
   /** a size to weigh at the decision asked about, next to the usual ones */
   alsoTo?: number;
+  /** one of the two stands for several players: a weak hand gets no more than its equity (someone will call its bluffs) */
+  crowd?: boolean;
   /** the least a first bet may be */
   minBet: number;
   iterations?: number;
@@ -564,16 +566,18 @@ export class Solver {
     }
     const pot = this.spec.pot + put[0] + put[1];
     const behind = (this.spec.stack - put[0]) / pot;
+    const worth = (equity: number, i: number) => {
+      if (behind <= 0) return equity;
+      const share = realizedShare(equity, this.swing![player][i], player === 1, behind);
+      return this.spec.crowd && equity < 0.5 ? Math.min(equity, share) : share;
+    };
     for (let i = 0; i < this.sizes[player]; i++) {
       const weight = blocked[i];
       if (weight < 1e-12) {
         values[i] = 0;
         continue;
       }
-      const share = values[i] / weight;
-      values[i] =
-        weight *
-        (pot * (behind > 0 ? realizedShare(share, this.swing![player][i], player === 1, behind) : share) - put[player]);
+      values[i] = weight * (pot * worth(values[i] / weight, i) - put[player]);
     }
     return values;
   }

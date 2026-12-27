@@ -35,7 +35,7 @@
         </div>
       </dl>
       <p>
-        {#if tendency}{tendency.text[0].toUpperCase() + tendency.text.slice(1)}{:else}Nothing stands out yet.{/if}
+        {#if tendency}{tendency.habit}{:else}Nothing stands out yet.{/if}
       </p>
     </li>
   {/each}

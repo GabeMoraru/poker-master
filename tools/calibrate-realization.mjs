@@ -56,6 +56,8 @@ if (process.argv[2] === 'merge') {
           for (let c = i; c <= SIZE; c++) A[r][c] -= k * A[i][c];
         }
       const fit = Array.from(A, (row, i) => row[SIZE] / row[i]);
+      // more equity is never worth less: where data is thin (hopeless hands, strong draws) the fit wanders
+      for (const o of [0, KNOTS]) for (let i = o + KNOTS - 2; i >= o; i--) fit[i] = Math.min(fit[i], fit[i + 1]);
       const at = (e, o) => {
         const i = Math.min(KNOTS - 2, Math.floor(e * (KNOTS - 1)));
         const f = e * (KNOTS - 1) - i;

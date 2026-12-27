@@ -109,6 +109,7 @@ function setUp(view: PlayerView, iterations?: number): Setup {
       history: [],
       minBet: BIG_BLIND,
       iterations,
+      crowd: others.length > 1,
       from: {
         player,
         put: player === 1 ? [theirPut, myPut] : [myPut, theirPut],
@@ -221,8 +222,13 @@ function optionsFrom(
     if (same) same.frequency += value.frequency;
     else options.push(value);
   });
+  // balanced play mixes only moves worth the same: what is left on a worse one is the solver not quite done, or a hand
+  // that never gets here this way
+  const top = Math.max(...options.map((option) => option.expectedValue));
+  for (const option of options) if (option.expectedValue < top - 2 * closeCall(potNow(view))) option.frequency = 0;
   const total = options.reduce((sum, option) => sum + option.frequency, 0);
-  for (const option of options) option.frequency = total > 0 ? option.frequency / total : 1 / options.length;
+  for (const option of options)
+    option.frequency = total > 0 ? option.frequency / total : +(option.expectedValue === top);
   return options;
 }
 function toAction(solved: SolverAction, stack: number, raise: {min: number; max: number} | null): Action | null {
@@ -289,7 +295,7 @@ function exploit(
   const usual = options.find((option) => sameAction(option.action, balanced[0].action))!;
   const gain = top.expectedValue - usual.expectedValue;
   if (gain < Math.max(EXPLOIT_DOLLARS, EXPLOIT_POT_SHARE * pot)) return null;
-  return {action: top.action, seat: opponent, gain, text: tendency.text};
+  return {action: top.action, seat: opponent, gain, text: `${tendency.seen}: ${tendency.lesson[top.action.type]}.`};
 }
 
 /** what an option is worth, reading between the coach's sizes for a size of your own */
