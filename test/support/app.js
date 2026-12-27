@@ -53,6 +53,18 @@ export async function setAnimationSpeed(p, playbackRate) {
   await (await sessions.get(p)).send('Animation.setPlaybackRate', {playbackRate});
 }
 
+/** Waits until nothing on the page but the endless hums has moved for 120 ms, however long a busy machine takes. */
+export async function settle(p) {
+  await p.evaluate(() => (globalThis.stillSince = performance.now()));
+  await p.waitForFunction(() => {
+    const moving = document
+      .getAnimations()
+      .some((a) => a.playState === 'running' && a.effect.getComputedTiming().iterations !== Infinity);
+    if (moving) globalThis.stillSince = performance.now();
+    return performance.now() - globalThis.stillSince > 120;
+  });
+}
+
 /** Opens the app and waits `settleMs` once its modules are up. */
 export default async (p, {settleMs = 300, animationSpeed = ANIMATION_SPEED} = {}) => {
   if (animationSpeed !== 1) await setAnimationSpeed(p, animationSpeed);

@@ -6,7 +6,11 @@ owner's Euchre Master, whose `DESIGN.md` and `PRODUCT.md` define the look (retro
 **Audience: iPhone users only**, running the app from its Home Screen icon (standalone). Design, test and fix for that
 first (320×568, 375×667, 390×844, 440×956, with 2, 6 and 9 players: `test/mobile.js`). Keep UI text short and plain.
 
-Commands and layout: README. Gate: `npm run check` and `npm test` (CI runs both).
+Commands and layout: README. Gate: `npm run check`, `npm test` and `npm run test:coach` (CI runs all three, at once).
+While you work run only the test your change touches (`node test/mobile.js`), then the gate once at the end. In a cloud
+container first: `export PATH=/opt/node24/bin:$PATH CHROMIUM=/opt/pw-browsers/chromium`.
+
+In a Playwright test wait with `settle(p)` or for a state, never a fixed time: other tests keep the machine busy.
 
 ## Layers
 
@@ -30,7 +34,7 @@ Commands and layout: README. Gate: `npm run check` and `npm test` (CI runs both)
 
 ## Changing the coach
 
-Run `grade.mjs`, `check-solver.mjs`, `check-preflop.mjs` and `fuzz.mjs` in `tests/coach-check/` before and after. Do not
+Run `npm run test:coach` and `node tests/coach-check/fuzz.mjs` before and after. Do not
 change a situation to make the coach pass. A text must be true of the hand it is shown with.
 
 ## Workflow
