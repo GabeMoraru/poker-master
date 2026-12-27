@@ -15,11 +15,13 @@ interface Entry {
   bet: number;
   pot: number;
   to: number;
+  /** the solver met this situation too rarely to call it solved */
+  rare: boolean;
 }
 const table = new Map<string, Entry>(
   META.split(',').map((line, row) => {
-    const [key, bet, pot, to] = line.split(' ');
-    return [key, {row, bet: Number(bet), pot: Number(pot), to: Number(to)}];
+    const [key, bet, pot, to, rare] = line.split(' ');
+    return [key, {row, bet: Number(bet), pot: Number(pot), to: Number(to), rare: rare === '1'}];
   }),
 );
 
@@ -167,14 +169,21 @@ function estimate(s: Situation, stacks: number[], actions: PreflopAction[]): Str
   const after = Math.max(1, stacks[s.seat] - s.bet) / Math.max(1, s.pot + cost);
   // out of position with money behind, a hand wins less than its raw equity
   const realized = s.jam || after < 0.3 ? 1 : s.seat >= s.players - 2 ? 0.8 : 0.9;
+  // a normal-sized raise early on; once two raises are in, the stacks are committed
+  const normal = [3 + s.limpers.length + (s.seat >= s.players - 2 ? 1 : 0), s.bet * (4 + s.callers.length)][
+    s.raisers.length
+  ];
+  const raiseTo = !canRaise ? 0 : !normal || normal > 0.4 * stacks[s.seat] ? stacks[s.seat] : half(normal);
+  const raiseCost = raiseTo - mine;
   for (let k = 0; k < HANDS; k++) {
     const each = ranges.map((range) => equityAgainst(k, range));
     const equity = each.reduce((product, e) => product * e, 1) ** (each.length > 1 ? 0.85 : 1);
     const call = equity * realized * (s.pot + cost) - cost;
-    const jamCost = stacks[s.seat] - mine;
-    const raise = canRaise ? 0.35 * s.pot + 0.65 * ((each[0] ?? 0.5) * (s.pot + 2 * jamCost - cost) - jamCost) : -99;
+    // a quarter of the time everyone folds; otherwise the better part of their hands calls
+    const called = 0.85 * equity * realized * (s.pot + 2 * raiseCost - cost) - raiseCost;
+    const raise = canRaise ? 0.25 * s.pot + 0.75 * called : -99;
     out.passiveValue[k] = call;
-    out.raiseValue[k] = Math.max(-jamCost, raise);
+    out.raiseValue[k] = Math.max(-raiseCost, raise);
     const best = Math.max(0, call, raise);
     const weights = [0, call, raise].map((value) => Math.exp((value - best) / 0.25));
     const sum = weights[0] + weights[1] + weights[2];
@@ -182,7 +191,7 @@ function estimate(s: Situation, stacks: number[], actions: PreflopAction[]): Str
     out.passive[k] = weights[1] / sum;
     out.raise[k] = weights[2] / sum;
   }
-  return {...out, source: 'estimated', key: null, raiseTo: canRaise ? stacks[s.seat] : 0};
+  return {...out, source: 'estimated', key: null, raiseTo};
 }
 
 // each range asks for the strategies behind every earlier action, so one hand looks up the same few again and again
@@ -206,7 +215,7 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
   if (!found || (s.jam && !/^H?[Fp]/.test(found))) return estimate(s, stacks, actions);
   let entry = table.get(found)!;
   let solved = read(entry);
-  let source: Source = found === key ? 'solved' : 'adjusted';
+  let source: Source = entry.rare ? 'estimated' : found === key ? 'solved' : 'adjusted';
   const {bet, pot} = s;
   const big = table.get(`${found}+`);
   if (big && s.sizes[0] > entry0(found, entry)) {
@@ -217,18 +226,19 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
     solved = blend(solved, read(big), share);
     entry = {
       row: 0,
+      rare: entry.rare,
       bet: mix(entry.bet, big.bet, share),
       pot: mix(entry.pot, big.pot, share),
       to: mix(entry.to, big.to, share),
     };
-    if (share > 0 && share < 1) source = 'adjusted';
+    if (source === 'solved' && share < 1) source = 'adjusted';
   }
-  if (Math.abs(bet - entry.bet) / entry.bet >= 0.08) source = 'adjusted';
+  if (Math.abs(bet - entry.bet) / entry.bet >= 0.08 && source === 'solved') source = 'adjusted';
   // facing an all-in the solved price is exact, so only the pot differs
   if (!s.jam) solved = resize(solved, entry, s, bet, pot);
   // the raise grows with the bet it answers
   let to = entry.to * (s.raisers.length ? bet / entry.bet : 1);
-  if (!s.raisers.length && s.limpers.length > 2) to += s.limpers.length - 2;
+  if (!s.raisers.length && s.limpers.length) to += s.limpers.length - Number(found.at(-1));
   const lastRaise = bet - (s.sizes.at(-2) ?? 1);
   const stack = stacks[seat];
   to = half(Math.max(to, bet + Math.max(1, lastRaise)));

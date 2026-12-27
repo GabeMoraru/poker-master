@@ -4,12 +4,12 @@
 // Variant B holds the run where the first raise is large; its keys end in "+". Variant L takes only limped pots.
 import {Buffer} from 'node:buffer';
 import process from 'node:process';
-import {createReadStream, readFileSync, writeFileSync} from 'node:fs';
+import {createReadStream, writeFileSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {gzipSync} from 'node:zlib';
 import {keyOf, situation} from '../../src/preflop/spot.ts';
+import {equity, HANDS, smooth} from './smooth.mjs';
 
-const HANDS = 169;
 const groups = new Map();
 
 function parse(history, players) {
@@ -95,6 +95,14 @@ for (const arg of process.argv.slice(2)) {
   }
 }
 
+// pairs hand by hand from the bottom up, the suited version of each offsuit hand, and big offsuit kickers
+const BETTER = [];
+for (let rank = 11; rank >= 0; rank--) BETTER.push([rank * 14, (rank + 1) * 14]);
+for (let kicker = 3; kicker >= 1; kicker--)
+  for (let top = 0; top < kicker; top++) BETTER.push([kicker * 13 + top, (kicker + 1) * 13 + top]);
+for (let high = 0; high < 13; high++)
+  for (let low = high + 1; low < 13; low++) BETTER.push([high * 13 + low, low * 13 + high]);
+
 const keys = [...groups.keys()].sort();
 const meta = [];
 const freq = new Uint8Array(keys.length * HANDS);
@@ -102,40 +110,76 @@ const values = new Uint8Array(keys.length * HANDS * 2);
 const code = (ev) => 128 + Math.max(-127, Math.min(127, Math.round(Math.sign(ev) * Math.sqrt(Math.abs(ev)) * 12)));
 keys.forEach((key, i) => {
   const g = groups.get(key);
-  meta.push(
-    `${key} ${+(g.bet / g.W).toFixed(1)} ${+(g.pot / g.W).toFixed(1)} ${+(g.to / g.W).toFixed(1)} ${g.canFold ? 1 : 0}`,
+  const [bet, pot, to] = [g.bet / g.W, g.pot / g.W, g.to / g.W];
+  // fewer than about 250 samples a hand: the coach calls it an estimate
+  const rare = g.W < 250 * HANDS ? 1 : 0;
+  meta.push(`${key} ${+bet.toFixed(1)} ${+pot.toFixed(1)} ${+to.toFixed(1)} ${rare}`);
+  const visits = Array.from(g.w, (w) => Math.max(0.5, w));
+  // how much one sampled result varies, given what is at stake; measured on well-visited situations
+  const stakes = [pot + bet, Math.max(to, bet)];
+  const spread = stakes.map((stake) => Math.min(90, 2.2 * stake));
+  const measured = [
+    visits.map((w, k) => g.ec[k] / w),
+    // a hand that prefers the all-in 4-bet reports its value
+    visits.map((w, k) => (g.j[k] > 0.5 * g.r[k] ? g.er2[k] : g.er[k]) / w),
+  ];
+  const offered = [g.wc.some((w) => w > 0), to > 0];
+  const steady = measured.map((y, a) =>
+    offered[a]
+      ? smooth(
+          y,
+          visits.map((w) => spread[a] ** 2 / w),
+          0.08 * stakes[a],
+        )
+      : y,
   );
+  const mixes = [];
   for (let k = 0; k < HANDS; k++) {
     const w = g.w[k] || 1;
-    let c = g.c[k] / w;
-    let r = g.r[k] / w;
-    let f = Math.max(0, 1 - c - r);
-    const evC = g.wc[k] ? g.ec[k] / w : 0;
-    // a hand that prefers the all-in 4-bet reports its value
-    const evR = g.j[k] > 0.5 * g.r[k] ? g.er2[k] / w : g.er[k] / w;
-    // drop plays that measured clearly worse than the best one: leftovers from early in the run
-    const margin = 0.1 + 30 / Math.sqrt(Math.max(1, g.w[k]));
-    const top = Math.max(g.canFold ? 0 : -99, c > 0 ? evC : -99, r > 0 ? evR : -99);
-    if (g.canFold && top > margin) f = 0;
-    if (evC < top - margin) c = 0;
-    if (evR < top - margin) r = 0;
-    [f, c, r] = [f, c, r].map((x) => (x < 0.08 ? 0 : x));
-    const sum = f + c + r || 1;
-    const nr = Math.round((r / sum) * 15);
-    const nc = Math.min(15 - nr, Math.round((c / sum) * 15));
+    const [evC, evR] = [steady[0][k], steady[1][k]];
+    const evs = [g.canFold ? 0 : -99, offered[0] ? evC : -99, offered[1] ? evR : -99];
+    const top = Math.max(...evs);
+    // with few visits the solver's own mix is unsettled, so lean on the steadied values instead
+    const doubt = spread[1] / Math.sqrt(visits[k]) / 2;
+    const own = visits[k] / (visits[k] + 3000);
+    const soft = evs.map((ev) => Math.exp((ev - top) / (0.1 + 0.25 * doubt)));
+    const total = soft.reduce((a, b) => a + b);
+    const mix = [Math.max(0, 1 - g.c[k] / w - g.r[k] / w), g.c[k] / w, g.r[k] / w];
+    mixes[k] = mix
+      .map((x, a) => own * x + ((1 - own) * soft[a]) / total)
+      // drop plays that measured clearly worse than the best one, and traces
+      .map((x, a) => (evs[a] < top - 0.1 - doubt || x < 0.08 ? 0 : x));
+    // the solver's habit and its latest measurements disagree outright: believe the measurements
+    if (mixes[k].every((x) => x === 0)) mixes[k] = soft;
+    const sum = mixes[k].reduce((a, b) => a + b);
+    mixes[k] = mixes[k].map((x) => x / sum);
+  }
+  // a hand that beats another in every way never folds more than it does: the gap goes to its better other play
+  for (const [better, worse] of BETTER) {
+    const extra = mixes[better][0] - mixes[worse][0];
+    if (extra <= 0) continue;
+    mixes[better][0] -= extra;
+    mixes[better][offered[1] && (!offered[0] || steady[1][better] > steady[0][better]) ? 2 : 1] += extra;
+    // and what it gains by playing is at least as much
+    for (const a of [0, 1])
+      if (offered[a]) steady[a][better] = Math.max(steady[a][better], Math.min(steady[a][worse], 1));
+  }
+  for (let k = 0; k < HANDS; k++) {
+    const [, c, r] = mixes[k];
+    const [evC, evR] = [steady[0][k], steady[1][k]];
+    const nr = Math.round(r * 15);
+    const nc = Math.min(15 - nr, Math.round(c * 15));
     freq[i * HANDS + k] = nr * 16 + nc;
     values[(i * 2 + 1) * HANDS + k] = code(Math.max(-3, evC));
     values[i * 2 * HANDS + k] = code(Math.max(-3, evR));
   }
 });
 
-// equity of every hand class against every other, from the solver's tables: the last block of tables.bin
-const equity = JSON.parse(readFileSync(new URL('./equity.json', import.meta.url), 'utf8'));
 const eq = [];
 for (let a = 0; a < HANDS; a++) for (let b = 0; b < a; b++) eq.push(Math.round(equity[a * HANDS + b] * 255));
 const b64 = (a) => Buffer.from(a).toString('base64');
 const out = `/* Generated by tools/preflop-solver/pack.mjs; do not edit. Solved for this app: no rake, no ante, 100 big blinds.
-   META: key, bet faced, pot, raise size, whether folding is an option. FREQ: per key and hand, sixteenths of raise and
+   META: key, bet faced, pot, raise size, 1 if rarely met. FREQ: per key and hand, sixteenths of raise and
    call. VALUES: raise then call, big blinds against folding. EQUITY: hand class a against each earlier class b. */
 export const META =
   '${meta.join(',')}';
