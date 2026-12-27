@@ -4,6 +4,7 @@
   import type {OptionValue} from '../../model/advice.ts';
   import {dollars} from '../../model/explain.ts';
   import {describeAction, type Spot} from './describe.ts';
+  import MoveSwatch from './MoveSwatch.svelte';
 
   let {
     options,
@@ -11,6 +12,7 @@
     close,
     costly,
     most = Infinity,
+    chartKey = false,
   }: {
     options: OptionValue[];
     spot: Spot;
@@ -18,6 +20,8 @@
     close: number;
     costly: number;
     most?: number;
+    /** beside the chart of starting hands: each option wears its ink there */
+    chartKey?: boolean;
   } = $props();
 
   const rows = $derived(
@@ -34,7 +38,10 @@
   </li>
   {#each rows as { option, cost, tone }, i (i)}
     <li class={{best: i === 0}} data-gap-tone={tone} style:--row-index={i}>
-      <span>{describeAction(option.action, spot)}</span>
+      <span>
+        {#if chartKey}<MoveSwatch move={option.action.type} />{/if}
+        {describeAction(option.action, spot)}
+      </span>
       <span class="rail" role="img" aria-label="{Math.round(option.frequency * 100)}% of the time">
         <span class="fill" style:--share={option.frequency}></span>
       </span>

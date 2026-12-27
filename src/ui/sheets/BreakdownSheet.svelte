@@ -1,28 +1,34 @@
-<!-- Everything the coach weighed for the decision in front of you: every option, the numbers behind the pick, the finer
+<!-- Everything the coach weighed for the decision in front of you: every option, the pictures behind the pick, the finer
      points, and how sure it can be. -->
 <script lang="ts">
-  import {closeCall, type Advice} from '../../model/advice.ts';
+  import {closeCall, type Advice, type Picture as PictureData} from '../../model/advice.ts';
   import {dollars, percent} from '../../model/explain.ts';
   import {SEAT_NAMES} from '../../app/tableState.svelte.ts';
   import {costlyFrom} from '../../app/yourMove.svelte.ts';
   import ChalkText from '../table/ChalkText.svelte';
   import {describeAction, type Spot} from '../table/describe.ts';
+  import MoveSwatch from '../table/MoveSwatch.svelte';
   import OptionBars from '../table/OptionBars.svelte';
+  import Picture from '../table/Picture.svelte';
   import {reveal} from '../motion.ts';
 
   let {advice, spot, pot}: {advice: Advice; spot: Spot; pot: number} = $props();
 
-  const numbers = $derived(
-    (
-      [
-        ['You win at showdown', advice.numbers.equity],
-        ['You need, to call', advice.numbers.potOdds],
-        ['They fold to your bet', advice.numbers.foldChance],
-        ['Folds a pure bluff needs', advice.numbers.foldsNeeded],
-        ['You win when called', advice.numbers.equityWhenCalled],
-      ] as const
-    ).filter((row): row is readonly [(typeof row)[0], number] => row[1] !== null),
-  );
+  const [first, ...rest] = $derived(advice.pictures);
+  const headingOf = (picture: PictureData) => {
+    switch (picture.kind) {
+      case 'win':
+        return 'If it goes to showdown';
+      case 'bet':
+        return `If you ${describeAction(picture.action, spot).replace(/^./, (c) => c.toLowerCase())}`;
+      case 'hands':
+        return 'What they can have';
+      case 'outs':
+        return `${picture.cards.length} cards that help you`;
+      case 'range':
+        return picture.whose === 'you' ? 'Every hand from your seat' : 'Hands that raise like that';
+    }
+  };
   const SOURCE = {
     solved: 'Solved for this exact spot, hand against hand.',
     adjusted: 'From a solved strategy, adjusted to these sizes.',
@@ -30,10 +36,29 @@
   } as const;
 </script>
 
+{#snippet drawn(picture: PictureData)}
+  <h4>{headingOf(picture)}</h4>
+  <Picture {picture} labels />
+  {#if picture.kind === 'range'}
+    <p class="small">
+      {#if picture.whose === 'you'}<MoveSwatch move="raise" /> raise, <MoveSwatch move="call" /> call or check, <MoveSwatch
+          move="fold"
+        /> fold. Yours is ringed.{/if}
+      Suited hands (s) are above the pairs, offsuit (o) below.
+    </p>
+  {:else if picture.kind === 'bet' && (picture.winsCalled ?? 0) < 0.5}
+    <p class="small">With no other way to win, it profits once {percent(picture.foldsNeeded)} fold.</p>
+  {/if}
+{/snippet}
+
 <div class="breakdown" {@attach reveal}>
   <section class="menuCard card">
     <h3>{describeAction(advice.best, spot)}</h3>
-    <p><ChalkText text={advice.why} /></p>
+    <p>
+      {#if advice.isCloseCall}<b>Close call.</b>{/if}
+      <ChalkText text={advice.why} />
+    </p>
+    {#if first}{@render drawn(first)}{/if}
     <OptionBars options={advice.options} {spot} close={closeCall(pot)} costly={costlyFrom(pot)} />
     <p class="small">
       How often: balanced play mixes moves, so nobody can read you. Cost: dollars given up on average against the best.
@@ -52,15 +77,9 @@
     </section>
   {/if}
 
-  {#if numbers.length}
-    <section>
-      <h4>The numbers</h4>
-      <dl>
-        {#each numbers as [name, value] (name)}<div>
-            <dt>{name}</dt>
-            <dd>{percent(value)}</dd>
-          </div>{/each}
-      </dl>
+  {#if rest.length}
+    <section class="menuCard card">
+      {#each rest as picture (picture)}{@render drawn(picture)}{/each}
     </section>
   {/if}
 
@@ -82,7 +101,7 @@
     font-size: 17px;
   }
   .card {
-    padding: 18px 22px;
+    padding: 18px clamp(15px, 5.4vw, 22px);
     display: grid;
     gap: 8px;
   }
@@ -96,6 +115,13 @@
     font: 20px var(--font-slab);
     color: var(--mustard);
   }
+  .card h4 {
+    margin: 8px 0 0;
+    color: var(--ink-black);
+  }
+  .card h4:first-child {
+    margin-top: 0;
+  }
   p {
     margin: 0;
   }
@@ -105,20 +131,6 @@
   }
   .card .small {
     color: var(--ink-dim);
-  }
-  dl {
-    margin: 0;
-  }
-  dl div {
-    display: flex;
-    justify-content: space-between;
-    padding: 5px 0;
-    border-bottom: 1px dashed rgb(246 236 214 / 0.18);
-  }
-  dd {
-    margin: 0;
-    font: 18px var(--font-slab);
-    color: var(--coaster);
   }
   ul {
     margin: 0;

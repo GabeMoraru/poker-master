@@ -8,7 +8,8 @@ scope.
 - **Play:** a $1/$2 cash game at a table of 2, 6 or 9. Everyone buys in for $200 (100 big blinds); chips carry over between hands, and anyone below $200 tops back up. Opponents:
   Easy, Medium or Hard, each with a habit of their own to notice. **Show all hands** in the menu turns everyone's cards over after each hand.
 - **Learn:** tap the neon sign to switch the coach. **Hints** asks the questions a good player asks, one at a time, and
-  stops a costly move with a "Sure?". **Optimal** shows the best move and size, how often balanced play makes each move
+  stops a costly move with a "Sure?". **Optimal** shows the best move and size, a picture of why (the
+  chart of starting hands, your chance to win against the price, what a bet leads to), how often balanced play makes each move
   and what each costs. **Full breakdown** has the numbers behind it.
 - **Real chips and sounds:** bets, the pot and your stack are drawn in $1, $5, $25 and $100 chips; the dealer burns a card
   before each street. Cards, chips and a knock for a check are heard (**Sound** in the menu; silent mode mutes them).

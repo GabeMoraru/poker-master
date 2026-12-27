@@ -1,7 +1,15 @@
 /* The coach: `advise(view)` weighs every option for the seat to act and explains the pick. Before the flop it reads the
    preflop strategy (preflop.ts); after it, a solver (solver.ts) on the hands each player can hold (ranges.ts). It sees a
    PlayerView only, never a hidden card, and the same view always gets the same advice. Pure. */
-import {closeCall, sameAction, type Advice, type Exploit, type Numbers, type OptionValue} from './advice.ts';
+import {
+  closeCall,
+  sameAction,
+  type Advice,
+  type Exploit,
+  type Numbers,
+  type OptionValue,
+  type Picture,
+} from './advice.ts';
 import {idOf, rankOf, suitOf, SUITS, type Card} from './cards.ts';
 import {explainPostflop, type Situation} from './explain.ts';
 import {BIG_BLIND, type Action} from './game.ts';
@@ -31,7 +39,17 @@ export function advise(view: PlayerView, reads?: Reads, options: AdviseOptions =
   if (view.street === 'preflop') return advisePreflopView(view, reads);
   const {renamed, restore} = renameSuits(view);
   const advice = advisePostflop(renamed, reads, options);
-  return {...advice, steps: advice.steps.map((step) => ({...step, cards: step.cards?.map(restore)}))};
+  const redraw = (picture: Picture): Picture =>
+    picture.kind === 'outs' ? {...picture, cards: picture.cards.map(restore)} : picture;
+  return {
+    ...advice,
+    pictures: advice.pictures.map(redraw),
+    steps: advice.steps.map((step) => ({
+      ...step,
+      cards: step.cards?.map(restore),
+      picture: step.picture && redraw(step.picture),
+    })),
+  };
 }
 
 /** The same spot with its suits in a standard order (and the flop's cards too), so the sampled runouts and river cards,
