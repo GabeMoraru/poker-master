@@ -6,7 +6,11 @@ owner's Euchre Master, whose `DESIGN.md` and `PRODUCT.md` define the look (retro
 **Audience: iPhone users only**, running the app from its Home Screen icon (standalone). Design, test and fix for that
 first (320×568, 375×667, 390×844, 440×956, with 2, 6 and 9 players: `test/mobile.js`). Keep UI text short and plain.
 
-Commands and layout: README. Gate: `npm run check` and `npm test` (CI runs both).
+Commands and layout: README. Gate: `npm run check`, `npm test` and `npm run test:coach` (CI runs all three, at once).
+While you work run only the test your change touches (`node test/mobile.js`), then the gate once at the end. In a cloud
+container first: `export PATH=/opt/node24/bin:$PATH CHROMIUM=/opt/pw-browsers/chromium`.
+
+In a Playwright test wait with `settle(p)` or for a state, never a fixed time: other tests keep the machine busy.
 
 ## Layers
 
@@ -21,8 +25,10 @@ Commands and layout: README. Gate: `npm run check` and `npm test` (CI runs both)
   - `bots.ts`: a character (caller, tight, wild, loose, balanced) over the same solver, with fewer iterations.
 - `src/preflop/data.ts` is generated: never edit it by hand; see `tools/preflop-solver/`. It fits this game only (100 big
   blinds, no ante, no rake).
-- `app/`: `table.svelte.ts` owns the game in progress and its pacing (`pace.scale` shrinks beats in tests). The coach and bots
-  think in a worker (`thinker.worker.ts`). `app/` never imports `ui/`.
+- `app/`: `tableState` holds the game in progress, `table` the flow of a hand (everything goes through `commit`), `pace` its
+  timing (`pace.scale` shrinks beats in tests), `coach` the coach's answer, `yourMove` judging and playing your move. The
+  coach and bots think in a worker (`thinker.worker.ts`). `app/` never imports `ui/`.
+- `ui/screens/Table.svelte` only places the parts; each is its own file in `ui/table/`. A new part gets a new file.
 - `ui/table/layout.ts` (pure) is the table's geometry for a screen size and number of players. Screen-tall sizes use
   `var(--screen)`, never `svh`/`dvh` (WebKit bug 301108). No hover styles: use `:active`.
 - Ids, classes and `data-*` are the tests' contract: keep them when editing markup. `window.T` holds every module's
@@ -30,8 +36,27 @@ Commands and layout: README. Gate: `npm run check` and `npm test` (CI runs both)
 
 ## Changing the coach
 
-Run `grade.mjs`, `check-solver.mjs`, `check-preflop.mjs` and `fuzz.mjs` in `tests/coach-check/` before and after. Do not
+Run `npm run test:coach` and `node tests/coach-check/fuzz.mjs` before and after. Do not
 change a situation to make the coach pass. A text must be true of the hand it is shown with.
+
+## Several threads at once
+
+Areas that can change at the same time without meeting, and the check for each while you work:
+
+| Area                          | Files                                                          | Check                                  |
+| ----------------------------- | -------------------------------------------------------------- | -------------------------------------- |
+| Coach and bots after the flop | `model/`, `tests/coach-check/`, `tools/*.mjs`                  | `npm run test:coach`, `model.test.js`  |
+| Preflop ranges                | `preflop/`, `tools/preflop-solver/`                            | `check-preflop.mjs`, `preflop.test.js` |
+| Flow and motion               | `app/table`, `app/pace`, `ui/table/flights.ts`, `ui/motion.ts` | `motion.js`                            |
+| Table layout                  | `ui/table/layout.ts`, `Table`, `Seats`, `Seat*`, `Board`       | `mobile.js`                            |
+| Coach card and your moves     | `Coach`, `OptionBars`, `ActionBar`, `app/yourMove`             | `hands.js`, `mobile.js`                |
+| Sheets and settings           | `ui/sheets/`, `ui/parts/`, `app/settings`                      | `sheets.js`, `mobile.js`               |
+
+- Before you work in another thread's area, tell that thread. `model/game.ts`, `model/advice.ts` and `app/tableState` are
+  shared by all: keep changes there small and merge them first, on their own.
+- Branch from the latest `main`, never from another open branch. Keep pull requests small and merge each when it is ready;
+  before merging, merge `main` in and let CI run again.
+- `npm run assets` only when the home screen or icon changed: its images can't be merged, so on a conflict run it again.
 
 ## Workflow
 

@@ -13,7 +13,8 @@
     "format": "prettier --write --cache .",
     "format:check": "prettier --check --cache .",
     "check": "node scripts/parallel.js lint format:check typecheck build",
-    "test": "node --test --test-global-setup=test/support/setup.js 'test/*.js'",
+    "test": "node --test --test-concurrency=6 --test-global-setup=test/support/setup.js 'test/*.js'",
+    "test:coach": "node tests/coach-check/check-solver.mjs && node tests/coach-check/check-preflop.mjs && node tests/coach-check/grade.mjs",
     "test:install": "playwright install chromium",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "assets": "node scripts/assets.js"

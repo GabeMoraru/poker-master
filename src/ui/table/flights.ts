@@ -1,7 +1,7 @@
 /* What flies over the felt: cards out to their seats and into the muck, bets into the pot, the pot to its winner. Each is a Svelte transition
    that only fades with reduced motion, and lies still inside a screen change's slide. */
 import {OPENING_DEAL_SLIDE_FRACTION, REDUCED_FADE_MS, reducedMotion, screenChangeMs} from '../../lib/motion.ts';
-import {BEAT_MS} from '../../app/table.svelte.ts';
+import {BEAT_MS} from '../../app/pace.svelte.ts';
 import {cubicIn, cubicInOut, cubicOut} from 'svelte/easing';
 import {fade, type TransitionConfig} from 'svelte/transition';
 

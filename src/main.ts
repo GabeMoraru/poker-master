@@ -3,7 +3,7 @@ import {mount} from 'svelte';
 import App from './App.svelte';
 import {startWithLastSafeArea} from './app/safeArea.ts';
 import {registerServiceWorker, watchForNewBuild} from './app/update.ts';
-import {table} from './app/table.svelte.ts';
+import {table} from './app/tableState.svelte.ts';
 import {offerHomeScreenGuideOnFirstVisit, ui} from './app/ui.svelte.ts';
 import {enableActivePressStyles} from './ui/motion.ts';
 

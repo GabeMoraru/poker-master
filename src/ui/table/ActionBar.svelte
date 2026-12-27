@@ -1,6 +1,7 @@
 <!-- Your moves: fold, check or call, and bet or raise, under a row that sets the bet's size (common sizes, and − and +
-     to the next amount players put out: chips.ts). In Optimal mode the size starts at the coach's and its move is ringed in neon mustard. Once you
-     have folded, the bar offers to skip to the end of the hand. -->
+     to the next amount players put out: chips.ts). In Optimal mode the size starts at the coach's and its move is ringed in
+     neon mustard. Once you have folded, the bar offers to skip to the end of the hand; while every hand lies open after
+     it, to continue. -->
 <script lang="ts">
   import {nextChips, roundToChips} from '../../model/chips.ts';
   import {BIG_BLIND, type Action, type LegalActions, type Street} from '../../model/game.ts';
@@ -18,6 +19,7 @@
     recommended,
     onact,
     onskip,
+    oncontinue,
   }: {
     /** null when it is not your turn */
     legal: LegalActions | null;
@@ -31,6 +33,8 @@
     onact: (action: Action) => void;
     /** set once you are out of the hand */
     onskip: (() => void) | null;
+    /** set while everyone's cards lie open after a hand */
+    oncontinue: (() => void) | null;
   } = $props();
 
   const raise = $derived(legal?.raise ?? null);
@@ -132,6 +136,10 @@
 {:else if onskip}
   <div class="skip" in:popIn out:popOut>
     <button class="coasterButton" id="skip" onclick={onskip}>Skip to the end</button>
+  </div>
+{:else if oncontinue}
+  <div class="skip" in:popIn out:popOut>
+    <button class="coasterButton primary" id="continue" onclick={oncontinue}>Continue</button>
   </div>
 {/if}
 
