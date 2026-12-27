@@ -48,6 +48,20 @@ export function equityAgainst(hand: number, range: Float32Array): number {
   return total ? won / total : 0.5;
 }
 
+/** all-in equity against several ranges at once, from the odds against each; within about 3 points of dealing it out */
+export function equityAgainstAll(hand: number, ranges: Float32Array[]): number {
+  return 1 / (1 + ranges.reduce((odds, range) => odds + 1 / equityAgainst(hand, range) - 1, 0));
+}
+
+/** the others who are in the pot, the last raiser first; blinds yet to act are not counted */
+export function opponentsIn(s: Situation): number[] {
+  const inPot = s.live.flatMap((live, seat) =>
+    live && s.acted[seat] && seat !== s.seat && s.bets[seat] >= 1 ? [seat] : [],
+  );
+  const raiser = s.raisers.at(-1);
+  return raiser === undefined ? inPot : [raiser, ...inPot.filter((seat) => seat !== raiser)];
+}
+
 const everything = new Float32Array(HANDS).fill(1);
 /** 0 for the worst starting hand to 1 for the best, by equity against any hand with credit for suits and connections */
 const strength = (() => {
@@ -159,12 +173,7 @@ function estimate(s: Situation, stacks: number[], actions: PreflopAction[]): Str
   const out = blank();
   const mine = s.bets[s.seat];
   const cost = Math.min(s.bet, stacks[s.seat]) - mine;
-  const raiser = s.raisers.at(-1);
-  const inPot = s.live.flatMap((live, seat) =>
-    live && s.acted[seat] && seat !== s.seat && s.bets[seat] >= 1 ? [seat] : [],
-  );
-  const opponents = raiser === undefined ? inPot : [raiser, ...inPot.filter((seat) => seat !== raiser)];
-  const ranges = opponents.slice(0, 3).map((seat) => rangeOf(s.players, stacks, actions, seat));
+  const ranges = opponentsIn(s).map((seat) => rangeOf(s.players, stacks, actions, seat));
   const canRaise = s.bet < stacks[s.seat] && !s.jam;
   const after = Math.max(1, stacks[s.seat] - s.bet) / Math.max(1, s.pot + cost);
   // out of position with money behind, a hand wins less than its raw equity
@@ -176,8 +185,7 @@ function estimate(s: Situation, stacks: number[], actions: PreflopAction[]): Str
   const raiseTo = !canRaise ? 0 : !normal || normal > 0.4 * stacks[s.seat] ? stacks[s.seat] : half(normal);
   const raiseCost = raiseTo - mine;
   for (let k = 0; k < HANDS; k++) {
-    const each = ranges.map((range) => equityAgainst(k, range));
-    const equity = each.reduce((product, e) => product * e, 1) ** (each.length > 1 ? 0.85 : 1);
+    const equity = equityAgainstAll(k, ranges);
     const call = equity * realized * (s.pot + cost) - cost;
     // a quarter of the time everyone folds; otherwise the better part of their hands calls
     const called = 0.85 * equity * realized * (s.pot + 2 * raiseCost - cost) - raiseCost;

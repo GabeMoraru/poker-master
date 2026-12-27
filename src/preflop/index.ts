@@ -2,7 +2,7 @@
    The numbers come from tools/preflop-solver, which plays the whole game against itself; see its README for limits. */
 import {explain} from './reasons.ts';
 import {situation, type PreflopSpot} from './spot.ts';
-import {equityAgainst, rangeOf, strategyFor, type Source} from './strategy.ts';
+import {equityAgainst, equityAgainstAll, opponentsIn, rangeOf, strategyFor, type Source} from './strategy.ts';
 
 export type {PreflopAction, PreflopSpot} from './spot.ts';
 
@@ -25,6 +25,10 @@ export interface PreflopAdvice {
   reason: string;
   details: string[];
   source: Source;
+  /** all-in equity against everyone in the pot; null when nobody is */
+  equity: number | null;
+  /** how many opponents that is */
+  rivals: number;
 }
 
 const RANKS = 'AKQJT98765432';
@@ -58,13 +62,28 @@ export function advisePreflop(spot: PreflopSpot): PreflopAdvice {
   if (firstIn && !limpIsSolved)
     passiveValue = Math.min(-0.1, play.raiseValue[hand]) + 0.5 * Math.max(0, play.raiseValue[hand]);
 
+  const rivals = opponentsIn(s);
+  const ranges = rivals.map((seat) => rangeOf(players, stacks, actions, seat));
+  const equity = ranges.length ? equityAgainstAll(hand, ranges) : null;
+  // a hand that balanced play never gets here with has no solved answer worth trusting: hold its call to the price
+  const cost = callTo - s.bets[hero];
+  const hopeless = !free && equity !== null && equity < (0.65 * cost) / (s.pot + cost);
+  if (hopeless) passiveValue = Math.min(passiveValue, equity * (s.pot + cost) - cost);
+
   const options: PreflopOption[] = [];
-  if (!free) options.push({type: 'fold', to: s.bets[hero], allIn: false, freq: play.fold[hand], ev: 0});
+  if (!free)
+    options.push({
+      type: 'fold',
+      to: s.bets[hero],
+      allIn: false,
+      freq: play.fold[hand] + (hopeless ? play.passive[hand] : 0),
+      ev: 0,
+    });
   options.push({
     type: free ? 'check' : 'call',
     to: callTo,
     allIn: callTo >= stack,
-    freq: play.passive[hand] + (free ? play.fold[hand] : 0),
+    freq: hopeless ? 0 : play.passive[hand] + (free ? play.fold[hand] : 0),
     ev: passiveValue,
   });
   if (play.raiseTo)
@@ -93,7 +112,6 @@ export function advisePreflop(spot: PreflopSpot): PreflopAdvice {
   const raiser = s.raisers.at(-1);
   const rival = raiser ?? s.limpers.at(-1);
   const against = rival === undefined ? null : rangeOf(players, stacks, actions, rival);
-  const equity = against && equityAgainst(hand, against);
   const width =
     against &&
     against.reduce(
@@ -103,7 +121,20 @@ export function advisePreflop(spot: PreflopSpot): PreflopAdvice {
   return {
     options,
     best,
-    ...explain({s, hand, options, best, equity, width, stack, source: play.source}),
+    ...explain({
+      s,
+      hand,
+      options,
+      best,
+      equity,
+      lead: against && equityAgainst(hand, against),
+      rivals: rivals.length,
+      width,
+      stack,
+      source: play.source,
+    }),
     source: play.source,
+    equity,
+    rivals: rivals.length,
   };
 }
