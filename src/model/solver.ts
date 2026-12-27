@@ -1,4 +1,4 @@
-/* A heads-up solver for one street of betting (CFR+ with linear averaging, whole ranges at once). Seat 0 acts first,
+/* A heads-up solver for one street of betting (CFR+ with quadratic averaging, whole ranges at once). Seat 0 acts first,
    seat 1 is in position. The river and the turn are played out in full, the turn over every river card. The flop ends
    in a value for each hand from its equity (realize.ts). Values are dollars; ranges list pairs of card ids.
    Hands that play the same are solved as one class: a suit too rare on the board for a flush is no suit at all, so
@@ -187,7 +187,7 @@ export class Solver {
     const ranks = spec.board.length === 5 ? this.rankBoth(spec.board, this.frame) : null;
     const start = spec.from ?? {player: 0, put: [0, 0] as [number, number], lastRaise: spec.minBet, raises: 0};
     this.root = this.decision(start.player, start.put, start.lastRaise, start.raises, 0, ranks, false);
-    this.run(spec.iterations ?? {3: 120, 4: 100, 5: 250}[spec.board.length as 3 | 4 | 5]);
+    this.run(spec.iterations ?? {3: 120, 4: 60, 5: 250}[spec.board.length as 3 | 4 | 5]);
   }
 
   // ---- the tree
@@ -654,7 +654,7 @@ export class Solver {
           const regret = regrets[offset + i] - values[i];
           regrets[offset + i] = regret > 0 ? regret : 0;
           // a hand the range never has still learns its best play
-          strategySum[offset + i] += t * strategy[offset + i] * (reach[i] + 1e-9);
+          strategySum[offset + i] += t * t * strategy[offset + i] * (reach[i] + 1e-9);
         }
       }
       return values;
