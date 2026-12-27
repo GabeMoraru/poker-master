@@ -1,0 +1,286 @@
+/* Looks up the solved play for a preflop situation, and stretches it to raise sizes and lines that were not solved. */
+import {EQUITY, FREQ, META, VALUES} from './data.ts';
+import {keyOf, situation, type PreflopAction, type Situation} from './spot.ts';
+
+export const HANDS = 169;
+export type Source = 'solved' | 'adjusted' | 'estimated';
+
+const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const freq = bytes(FREQ);
+const values = bytes(VALUES);
+const equityBytes = bytes(EQUITY);
+
+interface Entry {
+  row: number;
+  bet: number;
+  pot: number;
+  to: number;
+}
+const table = new Map<string, Entry>(
+  META.split(',').map((line, row) => {
+    const [key, bet, pot, to] = line.split(' ');
+    return [key, {row, bet: Number(bet), pot: Number(pot), to: Number(to)}];
+  }),
+);
+
+export const combos = (hand: number) => {
+  const row = Math.floor(hand / 13);
+  return row === hand % 13 ? 6 : hand % 13 > row ? 4 : 12;
+};
+
+/** all-in equity of one hand class against another */
+export function equityOf(a: number, b: number): number {
+  if (a === b) return 0.5;
+  return a > b ? equityBytes[(a * (a - 1)) / 2 + b] / 255 : 1 - equityBytes[(b * (b - 1)) / 2 + a] / 255;
+}
+
+/** all-in equity against a weighted range */
+export function equityAgainst(hand: number, range: Float32Array): number {
+  let won = 0;
+  let total = 0;
+  for (let k = 0; k < HANDS; k++) {
+    const weight = range[k] * combos(k);
+    won += weight * equityOf(hand, k);
+    total += weight;
+  }
+  return total ? won / total : 0.5;
+}
+
+const everything = new Float32Array(HANDS).fill(1);
+/** 0 for the worst starting hand to 1 for the best, by equity against any hand with credit for suits and connections */
+const strength = (() => {
+  const score = Array.from({length: HANDS}, (_, k) => {
+    const [high, low] = [Math.min(Math.floor(k / 13), k % 13), Math.max(Math.floor(k / 13), k % 13)];
+    const suited = k % 13 > Math.floor(k / 13);
+    return (
+      equityAgainst(k, everything) + (suited ? 0.04 : 0) + (high !== low ? Math.max(0, 4 - (low - high)) * 0.01 : 0)
+    );
+  });
+  const order = [...score.keys()].sort((a, b) => score[a] - score[b]);
+  const rank = new Float32Array(HANDS);
+  let below = 0;
+  for (const k of order) {
+    rank[k] = (below + combos(k) / 2) / 1326;
+    below += combos(k);
+  }
+  return rank;
+})();
+
+/** what every hand class does in one situation; values are big blinds compared with folding */
+export interface Strategy {
+  source: Source;
+  key: string | null;
+  fold: Float32Array;
+  passive: Float32Array;
+  raise: Float32Array;
+  passiveValue: Float32Array;
+  raiseValue: Float32Array;
+  /** the raise to make, as a total bet; 0 when raising is not possible */
+  raiseTo: number;
+}
+
+const blank = (): Omit<Strategy, 'source' | 'key' | 'raiseTo'> => ({
+  fold: new Float32Array(HANDS),
+  passive: new Float32Array(HANDS),
+  raise: new Float32Array(HANDS),
+  passiveValue: new Float32Array(HANDS),
+  raiseValue: new Float32Array(HANDS),
+});
+
+const decode = (code: number) => Math.sign(code - 128) * ((code - 128) / 12) ** 2;
+function read(entry: Entry) {
+  const out = blank();
+  const at = entry.row * HANDS;
+  for (let k = 0; k < HANDS; k++) {
+    out.raise[k] = (freq[at + k] >> 4) / 15;
+    out.passive[k] = (freq[at + k] & 15) / 15;
+    out.fold[k] = Math.max(0, 1 - out.raise[k] - out.passive[k]);
+    out.raiseValue[k] = decode(values[at * 2 + k]);
+    out.passiveValue[k] = decode(values[at * 2 + HANDS + k]);
+  }
+  return out;
+}
+
+const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(high, x));
+const half = (x: number) => Math.round(x * 2) / 2;
+
+/** the solved entries to try for a key, best match first */
+function* candidates(key: string): Generator<string> {
+  yield key;
+  const table = key.startsWith('H') ? 'H' : '';
+  const kind = key[table.length];
+  const seats = key.slice(table.length + 1);
+  const fewer = seats.slice(0, -1);
+  if (kind === 'l' || kind === 'v')
+    for (let n = Number(seats.at(-1)) - 1; n >= 0; n--) yield `${table}${kind}${fewer}${n}`;
+  if ('ijtTs'.includes(kind)) yield `${table}${kind}${fewer}${1 - Number(seats.at(-1))}`;
+  if (kind === 'j') yield `${table}v${fewer}1`;
+  if (kind === 'T') yield `${table}t${fewer}0`;
+  if (kind === 'T' || kind === 't') yield `${table}t${seats[1] < seats[0] ? seats[1] + seats[0] : fewer}0`;
+  if (kind === 'F') yield `${table}f${seats}`;
+}
+
+/** moves solved play to a bigger or smaller bet: a call keeps its share of the pot but costs more or less */
+function resize(solved: ReturnType<typeof read>, entry: Entry, s: Situation, bet: number, pot: number) {
+  const mine = s.bets[s.seat];
+  const change = (bet - entry.bet) / entry.bet;
+  if (Math.abs(change) < 0.08) return solved;
+  const trust = clamp(1 - Math.abs(change) / 0.5, 0, 1);
+  const [oldCost, newCost] = [entry.bet - mine, bet - mine];
+  const out = blank();
+  for (let k = 0; k < HANDS; k++) {
+    const share = (solved.passiveValue[k] + oldCost) / (entry.pot + oldCost);
+    const call = Math.max(-newCost, share * (pot + newCost) - newCost);
+    const raise = solved.raiseValue[k] - 0.1 * Math.abs(bet - entry.bet);
+    out.passiveValue[k] = call;
+    out.raiseValue[k] = raise;
+    // near-ties stay mixed; clear differences become pure
+    const best = Math.max(0, call, raise);
+    const weights = [0, call, raise].map((value) => Math.exp((value - best) / 0.12));
+    const sum = weights[0] + weights[1] + weights[2];
+    out.fold[k] = trust * solved.fold[k] + ((1 - trust) * weights[0]) / sum;
+    out.passive[k] = trust * solved.passive[k] + ((1 - trust) * weights[1]) / sum;
+    out.raise[k] = trust * solved.raise[k] + ((1 - trust) * weights[2]) / sum;
+  }
+  return out;
+}
+
+function blend(a: ReturnType<typeof read>, b: ReturnType<typeof read>, share: number) {
+  const out = blank();
+  for (const field of ['fold', 'passive', 'raise', 'passiveValue', 'raiseValue'] as const)
+    for (let k = 0; k < HANDS; k++) out[field][k] = a[field][k] * (1 - share) + b[field][k] * share;
+  return out;
+}
+
+/** no solved situation is close: call on price and equity, raise only when well ahead of what the raiser shows */
+function estimate(s: Situation, stacks: number[], actions: PreflopAction[]): Strategy {
+  const out = blank();
+  const mine = s.bets[s.seat];
+  const cost = Math.min(s.bet, stacks[s.seat]) - mine;
+  const raiser = s.raisers.at(-1);
+  const inPot = s.live.flatMap((live, seat) =>
+    live && s.acted[seat] && seat !== s.seat && s.bets[seat] >= 1 ? [seat] : [],
+  );
+  const opponents = raiser === undefined ? inPot : [raiser, ...inPot.filter((seat) => seat !== raiser)];
+  const ranges = opponents.slice(0, 3).map((seat) => rangeOf(s.players, stacks, actions, seat));
+  const canRaise = s.bet < stacks[s.seat] && !s.jam;
+  const after = Math.max(1, stacks[s.seat] - s.bet) / Math.max(1, s.pot + cost);
+  // out of position with money behind, a hand wins less than its raw equity
+  const realized = s.jam || after < 0.3 ? 1 : s.seat >= s.players - 2 ? 0.8 : 0.9;
+  for (let k = 0; k < HANDS; k++) {
+    const each = ranges.map((range) => equityAgainst(k, range));
+    const equity = each.reduce((product, e) => product * e, 1) ** (each.length > 1 ? 0.85 : 1);
+    const call = equity * realized * (s.pot + cost) - cost;
+    const jamCost = stacks[s.seat] - mine;
+    const raise = canRaise ? 0.35 * s.pot + 0.65 * ((each[0] ?? 0.5) * (s.pot + 2 * jamCost - cost) - jamCost) : -99;
+    out.passiveValue[k] = call;
+    out.raiseValue[k] = Math.max(-jamCost, raise);
+    const best = Math.max(0, call, raise);
+    const weights = [0, call, raise].map((value) => Math.exp((value - best) / 0.25));
+    const sum = weights[0] + weights[1] + weights[2];
+    out.fold[k] = weights[0] / sum;
+    out.passive[k] = weights[1] / sum;
+    out.raise[k] = weights[2] / sum;
+  }
+  return {...out, source: 'estimated', key: null, raiseTo: canRaise ? stacks[s.seat] : 0};
+}
+
+// each range asks for the strategies behind every earlier action, so one hand looks up the same few again and again
+const recent = new Map<string, Strategy>();
+export function strategyFor(players: number, seat: number, stacks: number[], actions: PreflopAction[]): Strategy {
+  const id = `${players}/${seat}/${stacks}/${actions.map((a) => a.seat + a.type + a.to)}`;
+  let play = recent.get(id);
+  if (!play) {
+    play = compute(players, seat, stacks, actions);
+    if (recent.size > 300) recent.clear();
+    recent.set(id, play);
+  }
+  return play;
+}
+
+function compute(players: number, seat: number, stacks: number[], actions: PreflopAction[]): Strategy {
+  const s = situation(players, seat, stacks, actions);
+  const key = keyOf(s);
+  const found = key ? [...candidates(key)].find((k) => table.has(k)) : undefined;
+  // an all-in is a different question from a normal raise: it is solved only as a fourth or fifth bet
+  if (!found || (s.jam && !/^H?[Fp]/.test(found))) return estimate(s, stacks, actions);
+  let entry = table.get(found)!;
+  let solved = read(entry);
+  let source: Source = found === key ? 'solved' : 'adjusted';
+  const {bet, pot} = s;
+  const big = table.get(`${found}+`);
+  if (big && s.sizes[0] > entry0(found, entry)) {
+    // two solved opening sizes: interpolate between them, and stretch the larger one beyond that
+    const small = entry0(found, entry);
+    const large = entry0(`${found}+`, big);
+    const share = clamp((s.sizes[0] - small) / (large - small), 0, 1);
+    solved = blend(solved, read(big), share);
+    entry = {
+      row: 0,
+      bet: mix(entry.bet, big.bet, share),
+      pot: mix(entry.pot, big.pot, share),
+      to: mix(entry.to, big.to, share),
+    };
+    if (share > 0 && share < 1) source = 'adjusted';
+  }
+  if (Math.abs(bet - entry.bet) / entry.bet >= 0.08) source = 'adjusted';
+  // facing an all-in the solved price is exact, so only the pot differs
+  if (!s.jam) solved = resize(solved, entry, s, bet, pot);
+  // the raise grows with the bet it answers
+  let to = entry.to * (s.raisers.length ? bet / entry.bet : 1);
+  if (!s.raisers.length && s.limpers.length > 2) to += s.limpers.length - 2;
+  const lastRaise = bet - (s.sizes.at(-2) ?? 1);
+  const stack = stacks[seat];
+  to = half(Math.max(to, bet + Math.max(1, lastRaise)));
+  if (to > 0.4 * stack) to = stack;
+  if (entry.to === 0 || s.jam || bet >= stack) to = 0;
+  if (stacks.some((x, i) => s.live[i] && Math.abs(x - 100) > 15)) source = 'estimated';
+  return {...solved, source, key: found, raiseTo: to};
+}
+
+const mix = (a: number, b: number, share: number) => a * (1 - share) + b * share;
+/** the first raise an entry was solved for: the bet itself, or for later raises the size of its run */
+function entry0(key: string, entry: Entry): number {
+  if (/^H?v/.test(key)) return entry.bet;
+  return key.endsWith('+') ? BIG_OPEN : key.startsWith('t7') ? 3 : 2.5;
+}
+const BIG_OPEN = 4.5;
+
+/** the chance that a seat plays each hand class the way it has so far, never all zero */
+export function rangeOf(players: number, stacks: number[], actions: PreflopAction[], seat: number): Float32Array {
+  const range = new Float32Array(HANDS).fill(1);
+  actions.forEach((action, i) => {
+    if (action.seat !== seat) return;
+    const play = strategyFor(players, seat, stacks, actions.slice(0, i));
+    // real opponents stray from solved play: leave some room for any reasonable hand
+    const stray = 0.06;
+    for (let k = 0; k < HANDS; k++) {
+      const top = strength[k];
+      let solved = action.type === 'raise' ? play.raise[k] : action.type === 'fold' ? play.fold[k] : play.passive[k];
+      let loose =
+        action.type === 'raise'
+          ? top ** 6
+          : action.type === 'call'
+            ? top ** 1.5
+            : action.type === 'check'
+              ? 1
+              : 1 - top;
+      if (action.type === 'raise' && play.raiseTo && action.to > play.raiseTo * 1.8) {
+        // a huge raise shows a stronger, narrower range than a normal one
+        const narrow = 1 / (1 + Math.exp((1 - clamp(1.8 * (play.raiseTo / action.to), 0.06, 1) * 0.9 - top) / 0.02));
+        solved *= narrow;
+        loose *= narrow;
+      }
+      if (action.type === 'call' && play.key && /^o/.test(play.key) && players > 2) loose = LIMP(k);
+      range[k] *= (1 - stray) * solved + stray * loose;
+    }
+  });
+  const peak = Math.max(...range);
+  if (!(peak > 0)) return new Float32Array(HANDS).fill(1);
+  return range.map((x) => x / peak);
+}
+/** who limps: playable hands that did not raise */
+const LIMP = (k: number) => {
+  const top = strength[k];
+  return top > 0.93 ? 0.15 : top > 0.8 ? 0.6 : top > 0.45 ? 1 : 0.25 * top;
+};
