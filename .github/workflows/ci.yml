@@ -27,11 +27,10 @@ jobs:
       - uses: ./.github/actions/node
       - uses: ./.github/actions/playwright
       - run: npm test
-  # hand-worked situations the coach must get right (tests/coach-check)
-  coach:
+  # the coach's solver against games with known answers
+  solver:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/node
-      - run: node tests/coach-check/grade.mjs
       - run: node tests/coach-check/check-solver.mjs

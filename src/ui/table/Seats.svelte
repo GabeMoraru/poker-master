@@ -184,8 +184,8 @@
   }
   .dealer {
     position: absolute;
-    top: -9px;
-    right: -7px;
+    top: -3px;
+    right: -10px;
     width: 19px;
     height: 19px;
     border-radius: 50%;
@@ -200,7 +200,7 @@
   }
   .left .dealer {
     right: auto;
-    left: -7px;
+    left: -10px;
   }
   .chip {
     position: absolute;
