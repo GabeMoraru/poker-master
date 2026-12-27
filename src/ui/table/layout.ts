@@ -34,6 +34,13 @@ export interface TableGeometry {
   hole: {x: number; y: number; width: number};
   board: {x: number; y: number; width: number};
   pot: {x: number; y: number};
+  /** the middle of the foot of your own chips, right of your cards, and how wide one chip is */
+  yourStack: {x: number; y: number; chip: number};
+  /** width of one chip in the pot's pile; null: no room for a pile over the pot's label */
+  potChip: number | null;
+  /** folded cards on one side of the pot, burned ones on the other */
+  muck: {x: number; y: number};
+  burned: {x: number; y: number};
   coachTop: number;
   coachBottom: number;
   barTop: number;
@@ -50,6 +57,12 @@ const BET_REACH_PX = 16;
 const EDGE_PX = 6;
 const POT_HEIGHT_PX = 24;
 const POT_GAP_PX = 5;
+/** a pile of the pot's chips, five high */
+const POT_PILE_PX = 36;
+/** from the pot to the muck and to the burned cards */
+const PILE_REACH_PX = 60;
+/** room for this many columns of your chips */
+export const YOUR_STACK_COLUMNS = 5;
 
 /** `coachShown`: the coach's card needs room under the felt (Hints, Optimal); with the coach off the felt grows into it */
 export function tableGeometry(
@@ -117,6 +130,10 @@ export function tableGeometry(
   const boardY = betweenRows
     ? (rowTop + rowBottom) / 2
     : (topY + TOP_PLATE_REACH_DOWN_PX + holeTop + POT_HEIGHT_PX + POT_GAP_PX) / 2;
+  const pot = {x: cx, y: boardY - boardHeight / 2 - POT_GAP_PX - POT_HEIGHT_PX / 2};
+  // your chips stand between your cards and the edge, under the bet of the seat on your right
+  const stackLeft = cx + holeWidth + 12;
+  const pileRoom = pot.y - POT_HEIGHT_PX / 2 - (topY + TOP_PLATE_REACH_DOWN_PX);
   return {
     width,
     height,
@@ -125,7 +142,15 @@ export function tableGeometry(
     seats,
     hole: {x: cx, y: cy + ry, width: holeWidth},
     board: {x: cx, y: boardY, width: boardWidth},
-    pot: {x: cx, y: boardY - boardHeight / 2 - POT_GAP_PX - POT_HEIGHT_PX / 2},
+    pot,
+    yourStack: {
+      x: (stackLeft + width - EDGE_PX) / 2,
+      y: holeTop + holeHeight,
+      chip: Math.min(20.5, (width - EDGE_PX - stackLeft) / YOUR_STACK_COLUMNS - 1.5),
+    },
+    potChip: pileRoom >= POT_PILE_PX ? 22 : null,
+    muck: {x: cx - PILE_REACH_PX, y: pot.y},
+    burned: {x: cx + PILE_REACH_PX, y: pot.y},
     coachTop: tableBottom + 8,
     coachBottom: barTop - 8,
     barTop,

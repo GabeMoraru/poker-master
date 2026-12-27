@@ -12,7 +12,7 @@ export const BEAT_MS = {
   /** the bets on their way into the pot, before anything else moves */
   sweep: 420,
   /** new cards on the board, before anyone acts */
-  street: 800,
+  street: 1000,
   /** the move that ends a street stays on the table, before the bets are swept in */
   lastMove: 480,
   /** cards turned over at the end, before the pot is paid */
@@ -24,10 +24,10 @@ export const BEAT_MS = {
   /** the winner lit up, before the tab */
   paid: 500,
 } as const;
-/** how a street's cards go out: the flop's one after another; with everyone all in, the hands turned over first and then
-    each street in its own time */
-const FLOP_STAGGER_MS = 110;
-const RUNOUT_MS = {hands: 600, street: 850};
+/** how a street's cards go out: the top card burned first, the flop's three as one; with everyone all in, the hands
+    turned over first and then each street in its own time */
+export const BURN_MS = 200;
+const RUNOUT_MS = {hands: 600, street: 1050};
 /** beats left once you ask to skip to the end of a hand you folded */
 export const SKIP_SCALE = 0.08;
 export const pace = $state({scale: 1});
@@ -38,10 +38,5 @@ export const sweepDelay = () => (table.betsSwept ? BEAT_MS.sweep : 0);
 export function boardDelay(index: number): number {
   const {game, boardBefore} = table;
   const streetsFirst = index < 3 ? 0 : boardBefore < 3 ? index - 2 : index - boardBefore;
-  return (
-    sweepDelay() +
-    (game?.result ? RUNOUT_MS.hands : 0) +
-    (index < 3 ? index * FLOP_STAGGER_MS : 0) +
-    streetsFirst * RUNOUT_MS.street
-  );
+  return sweepDelay() + (game?.result ? RUNOUT_MS.hands : 0) + BURN_MS + streetsFirst * RUNOUT_MS.street;
 }

@@ -4,7 +4,7 @@
   import {table} from '../../app/tableState.svelte.ts';
   import type {Card} from '../../model/cards.ts';
   import type {GameState} from '../../model/game.ts';
-  import {dealtFrom, tossed, turnDelay} from './flights.ts';
+  import {dealtFrom, flopSpread, tossed, turnDelay} from './flights.ts';
   import type {TableGeometry} from './layout.ts';
   import TurnedCard from './TurnedCard.svelte';
 
@@ -18,6 +18,14 @@
     /** the cards the coach's hint is about */
     highlight: Card[];
   } = $props();
+
+  const GAP_PX = 4;
+  const toBoard = (card: Element, index: number) => {
+    const [from, delay] = [geometry.pot, boardDelay(index)];
+    return index < 3
+      ? flopSpread(card, {from, delay, along: index * (geometry.board.width + GAP_PX)})
+      : dealtFrom(card, {from, delay});
+  };
 </script>
 
 <div
@@ -29,7 +37,7 @@
   {#each [table.dealsSoFar] as deal (deal)}
     <div class="dealt" out:tossed={14}>
       {#each game.board as card, i (i)}
-        <div class="boardCard" in:dealtFrom={{from: geometry.pot, delay: boardDelay(i)}}>
+        <div class="boardCard" in:toBoard={i}>
           <TurnedCard
             {card}
             delay={turnDelay(boardDelay(i))}

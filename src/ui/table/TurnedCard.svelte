@@ -1,6 +1,7 @@
 <!-- One card that turns over in 3D when it is shown: dealt face down, or straight onto the board as `dealt` face up. -->
 <script lang="ts">
   import {shortName, type Card} from '../../model/cards.ts';
+  import {play} from '../../app/sound.ts';
   import {animate, EASE} from '../../lib/motion.ts';
   import CardBack from './CardBack.svelte';
   import CardFace from './CardFace.svelte';
@@ -22,7 +23,8 @@
   let shown: Card | null | undefined;
 
   $effect(() => {
-    if (card && card !== shown && !(still && shown === undefined))
+    if (card && card !== shown && !(still && shown === undefined)) {
+      play('flip', {delay: delay + 120});
       animate(
         element,
         [
@@ -32,6 +34,7 @@
         ],
         {duration: 460, delay, easing: EASE.out, fill: 'backwards'},
       );
+    }
     shown = card;
   });
 </script>

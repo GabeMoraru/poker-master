@@ -50,13 +50,27 @@ function layoutProblems() {
     cards.forEach((card, j) => meet(plate, card) && out.push(`plate ${i} covers card ${j}`)),
   );
   // every bet in full view: clear of the cards, the pot and the other bets
-  const chips = [...document.querySelectorAll('.seat .chip')].map((el) => el.getBoundingClientRect());
+  const chips = [...document.querySelectorAll('.seat .chip')].map((el) => {
+    // its chips stand a little taller than its tag
+    const tag = el.getBoundingClientRect();
+    const top = Math.min(tag.top, el.querySelector('.chips')?.getBoundingClientRect().top ?? tag.top);
+    return new DOMRect(tag.x, top, tag.width, tag.bottom - top);
+  });
   const pot = box('#pot');
   chips.forEach((chip, i) => {
     if (cards.some((card) => meet(chip, card))) out.push(`bet ${i} meets a card`);
     if (pot && meet(chip, pot)) out.push(`bet ${i} meets the pot`);
     chips.slice(i + 1).forEach((other, j) => meet(chip, other) && out.push(`bets ${i} and ${i + j + 1} meet`));
   });
+  // your chips and the pot's stand clear of the rest, and so do the dealer's discards
+  const props = {'your stack': '.yourStack .chips', 'the pot pile': '.pile .chips', 'a discard': '.lying .card'};
+  for (const [name, selector] of Object.entries(props))
+    for (const el of document.querySelectorAll(selector)) {
+      const r = el.getBoundingClientRect();
+      if (r.right > W || r.left < 0) out.push(`${name} off screen`);
+      if ([...cards, ...plates, ...chips].some((other) => meet(r, other))) out.push(`${name} is covered`);
+      if (name === 'a discard' && pot && meet(r, pot)) out.push(`${name} meets the pot`);
+    }
   const tab = box('#barTab');
   if (tab && tab.top < box('#hole').bottom - 2) out.push('the tab covers your cards');
   const [coach, hole, header] = [box('.coach'), box('#hole'), box('.header')];

@@ -15,6 +15,7 @@
   import Coach from '../table/Coach.svelte';
   import Header from '../table/Header.svelte';
   import {BAR_PX, tableGeometry} from '../table/layout.ts';
+  import Muck from '../table/Muck.svelte';
   import Pot from '../table/Pot.svelte';
   import Seats from '../table/Seats.svelte';
   import YourCards from '../table/YourCards.svelte';
@@ -84,6 +85,7 @@
     style:border-radius="{geometry.felt.radius}px"
   ></div>
 
+  <Muck {game} {geometry} showHands={settings.showHands} />
   <Pot {game} {geometry} />
   <Board {game} {geometry} {highlight} />
   <Seats {game} {geometry} showHands={settings.showHands} onseat={openNotesOn} />

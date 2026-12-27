@@ -1,4 +1,4 @@
-/* Player settings: the coach, the opponents' difficulty, the table's size, seeing every hand. Saved on every change. */
+/* Player settings: the coach, the opponents' difficulty, the table's size, seeing every hand, sound. Saved on every change. */
 import {DIFFICULTIES, type Difficulty} from '../model/characters.ts';
 import {TABLE_SIZES} from '../model/game.ts';
 import {loadSaved, save, STORAGE_KEYS} from '../lib/storage.ts';
@@ -15,6 +15,8 @@ export interface Settings {
   players: number;
   /** once a hand is over, every opponent's cards turn over, folded ones too, until you continue */
   showHands: boolean;
+  /** cards and chips can be heard */
+  sound: boolean;
 }
 
 function initialSettings(): Settings {
@@ -26,6 +28,7 @@ function initialSettings(): Settings {
     difficulty: oneOf(DIFFICULTIES, saved?.difficulty, 'medium'),
     players: oneOf<number>(TABLE_SIZES, saved?.players, 6),
     showHands: saved?.showHands === true,
+    sound: saved?.sound !== false,
   };
 }
 

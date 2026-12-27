@@ -4,7 +4,7 @@
   import {sweepDelay} from '../../app/pace.svelte.ts';
   import {HUMAN, table} from '../../app/tableState.svelte.ts';
   import type {GameState} from '../../model/game.ts';
-  import {dealDelay, dealtFrom, tossed} from './flights.ts';
+  import {dealDelay, dealtFrom, mucked, tossed} from './flights.ts';
   import type {TableGeometry} from './layout.ts';
   import TurnedCard from './TurnedCard.svelte';
 
@@ -24,17 +24,18 @@
   const state = $derived(game.seats[seat]);
   const spot = $derived(geometry.seats[seat]);
   const allShown = $derived(showHands && !!game.result && table.pot === 'paid');
+  const leave = (cards: Element) => (state.folded && !game.result ? mucked(cards, geometry.muck) : tossed(cards));
   const shown = $derived(allShown || (!!game.result?.showdown && !state.folded));
 </script>
 
 <!-- lists of one: a new deal or street swaps the block, and the old one leaves by itself -->
 {#each seat !== HUMAN && (!state.folded || allShown) ? [table.dealsSoFar] : [] as key (key)}
-  <div class={['cards', spot.inner, {top: spot.cardsBelow, shown}]} style:--turn-delay="{sweepDelay()}ms" out:tossed>
+  <div class={['cards', spot.inner, {top: spot.cardsBelow, shown}]} style:--turn-delay="{sweepDelay()}ms" out:leave>
     {#each state.hole as card, i (i)}
       <div
         class="card"
         in:dealtFrom|global={{
-          from: geometry.pot,
+          from: state.folded ? geometry.muck : geometry.pot,
           delay: state.folded ? 0 : dealDelay(seat, i, game),
           still: !table.dealtHere,
         }}
