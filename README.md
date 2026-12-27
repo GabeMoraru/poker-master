@@ -44,7 +44,7 @@ npm run assets                        # regenerate icons and launch screens (pub
 | `src/app/`            | the game in progress and its pacing, the worker the coach runs in, settings, record     |
 | `src/ui/`, `src/lib/` | screens, the table, sheets; motion primitives and device storage                        |
 | `public/`             | manifest, icons, launch screens, service worker                                         |
-| `test/`               | `*.test.js` (Node); `mobile.js`, `install.js`, `update.js` (Playwright)                 |
+| `test/`               | `*.test.js` (Node); `mobile.js`, `motion.js`, `install.js`, `update.js` (Playwright)    |
 | `tests/coach-check/`  | independent checks of the coach's advice                                                |
 | `tools/`              | the preflop solver, bot-against-bot simulation, calibration                             |
 

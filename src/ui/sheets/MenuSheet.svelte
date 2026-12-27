@@ -50,7 +50,7 @@
     value={settings.players}
     onpick={(players) => (settings.players = players)}
   />
-  {#key settings.players}<p class="note" in:rise|global>{PLAYERS_NOTE[settings.players]}</p>{/key}
+  {#key settings.players}<p class="note" in:rise>{PLAYERS_NOTE[settings.players]}</p>{/key}
 </section>
 
 <section class="group">
@@ -61,10 +61,10 @@
     value={settings.difficulty}
     onpick={(level) => (settings.difficulty = level)}
   />
-  {#key settings.difficulty}<p class="note" in:rise|global>{DIFFICULTY_NOTE[settings.difficulty]}</p>{/key}
+  {#key settings.difficulty}<p class="note" in:rise>{DIFFICULTY_NOTE[settings.difficulty]}</p>{/key}
 </section>
 
-{#if waitsForNewGame}<p class="note" transition:rise|global>These start with your next new game.</p>{/if}
+{#if waitsForNewGame}<p class="note" transition:rise>These start with your next new game.</p>{/if}
 
 <div class="actions">
   <button class="coasterButton primary" id="newGame" onclick={onnewgame}>New game</button>

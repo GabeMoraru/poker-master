@@ -311,5 +311,7 @@ html[data-nav='pop']::view-transition-new(root) {
   *::after {
     transition-property:
       opacity, color, background-color, border-color, outline-color, box-shadow, text-shadow !important;
+    transition-duration: var(--dur-fast) !important;
+    transition-delay: 0s !important;
   }
 }

@@ -67,7 +67,7 @@
 </script>
 
 {#if showing}
-  <section class={['menuCard coach', {compact}]} transition:rise|global {@attach slideOnResize} aria-live="polite">
+  <section class={['menuCard coach', {compact}]} transition:rise {@attach slideOnResize} aria-live="polite">
     {#key branch}
       <!-- the card itself rises (section); a change of subject only fades the new writing up, no second slide -->
       <div class="content" in:chalkIn|global>

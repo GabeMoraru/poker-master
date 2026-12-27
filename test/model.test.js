@@ -5,7 +5,16 @@ import {advise, sameAction, valueOf} from '../src/model/coach.ts';
 import {botAction, castCharacters} from '../src/model/bots.ts';
 import {idOf} from '../src/model/cards.ts';
 import {describeScore, evaluate} from '../src/model/evaluate.ts';
-import {applyAction, dealHand, legalActions, newGame, nextHand, potSize, STACK} from '../src/model/game.ts';
+import {
+  applyAction,
+  dealHand,
+  lastMoveOfStreet,
+  legalActions,
+  newGame,
+  nextHand,
+  potSize,
+  STACK,
+} from '../src/model/game.ts';
 import {makeRandom} from '../src/model/random.ts';
 import {noReads, tendencyOf, updateReads} from '../src/model/reads.ts';
 import {viewFor} from '../src/model/view.ts';
@@ -142,4 +151,17 @@ test('a habit shows only once there is enough behind it', () => {
   assert.equal(tendencyOf(reads[1]), null);
   for (let i = 0; i < 12; i++) reads = updateReads(reads, folds);
   assert.ok(tendencyOf(reads[1]).folds > 1.25);
+});
+
+test('the move that ends a street can be shown before it is swept away', () => {
+  const before = applyAction(dealHand({players: 2, button: 1}), {type: 'raise', to: 6});
+  const after = applyAction(before, {type: 'call'});
+  assert.equal(after.street, 'flop');
+  const shown = lastMoveOfStreet(before, after);
+  assert.deepEqual(
+    [shown.street, shown.turn, shown.board, shown.seats[0].bet, shown.seats[0].stack, potSize(shown)],
+    ['preflop', null, [], 6, STACK - 6, 12],
+  );
+  assert.equal(lastMoveOfStreet(dealHand({players: 2, button: 1}), before), null, 'the street goes on');
+  assert.equal(lastMoveOfStreet(before, applyAction(before, {type: 'fold'})), null, 'a fold puts nothing out');
 });

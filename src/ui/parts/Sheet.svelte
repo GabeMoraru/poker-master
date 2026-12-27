@@ -51,7 +51,7 @@
     if (flicked) return close();
     panel.animate([{transform: `translateY(${dragDistance}px)`}, {transform: 'none'}], {
       duration: 300,
-      easing: EASE.spring,
+      easing: EASE.sheet,
     });
     panel.style.transform = '';
   }
