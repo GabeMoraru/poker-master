@@ -111,10 +111,13 @@ for (let kicker = 3; kicker >= 1; kicker--)
 for (let high = 0; high < 13; high++)
   for (let low = high + 1; low < 13; low++) BETTER.push([high * 13 + low, low * 13 + high]);
 
-// fewer than about 250 samples a hand: the coach calls it an estimate, and leaves it out for unusual opens, where
-// the well-sampled normal open stretched by pot odds is the better guide
-const isRare = (g) => g.W < 250 * HANDS;
-const keys = [...groups.keys()].filter((key) => !/[+-]$/.test(key) || !isRare(groups.get(key))).sort();
+// With fewer samples a hand than this, the coach calls the play an estimate: at 1000, three runs gave a big blind behind a
+// raise and two callers 15% to 25% of its hands to play...
+const SETTLED = 4000;
+// ...and with fewer than this leaves out an unusual open: the well-sampled normal open stretched by pot odds is better
+const USABLE = 250;
+const isRare = (g, samples) => g.W < samples * HANDS;
+const keys = [...groups.keys()].filter((key) => !/[+-]$/.test(key) || !isRare(groups.get(key), USABLE)).sort();
 const meta = [];
 const freq = new Uint8Array(keys.length * HANDS);
 const values = new Uint8Array(keys.length * HANDS * 2);
@@ -122,7 +125,7 @@ const code = (ev) => 128 + Math.max(-127, Math.min(127, Math.round(Math.sign(ev)
 keys.forEach((key, i) => {
   const g = groups.get(key);
   const [bet, pot, to] = [g.bet / g.W, g.pot / g.W, g.to / g.W];
-  meta.push(`${key} ${+bet.toFixed(1)} ${+pot.toFixed(1)} ${+to.toFixed(1)} ${isRare(g) ? 1 : 0}`);
+  meta.push(`${key} ${+bet.toFixed(1)} ${+pot.toFixed(1)} ${+to.toFixed(1)} ${isRare(g, SETTLED) ? 1 : 0}`);
   const visits = Array.from(g.w, (w) => Math.max(0.5, w));
   // how much one sampled result varies, given what is at stake; measured on well-visited situations
   const stakes = [pot + bet, Math.max(to, bet)];
@@ -160,7 +163,8 @@ keys.forEach((key, i) => {
       .map((x, a) => own * x + ((1 - own) * soft[a]) / total)
       // drop traces, and plays clearly worse than the best one both as measured and as steadied
       .map((x, a) => {
-        const margin = 0.1 + Math.min(0.6, 2 * doubt);
+        // (aces over a limper win 13.7 or 13.8 whichever way they are played: that is no difference)
+        const margin = 0.1 + Math.min(0.6, 2 * doubt) + 0.02 * Math.max(0, top);
         return (evs[a] < top - margin && raw[a] < rawTop - margin) || x < 0.08 ? 0 : x;
       });
     // the solver's habit and its latest measurements disagree outright: believe the measurements

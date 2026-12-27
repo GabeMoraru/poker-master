@@ -274,8 +274,10 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
   for (let k = 0; k < HANDS; k++) {
     const raise = to ? solved.raiseValue[k] : -Infinity;
     const best = Math.max(s.bet > s.bets[seat] ? 0 : -Infinity, solved.passiveValue[k], raise);
-    if (solved.passiveValue[k] < best - 0.6 && s.raisers.length) solved.passive[k] = 0;
-    if (raise < best - 0.6) solved.raise[k] = 0;
+    // values are stored in steps that grow with them (see decode): one step apart is no difference
+    const least = best - 0.6 - Math.sqrt(Math.max(0, best)) / 6;
+    if (solved.passiveValue[k] < least && s.raisers.length) solved.passive[k] = 0;
+    if (raise < least) solved.raise[k] = 0;
     if (best > 0.6) solved.fold[k] = 0;
     const total = solved.fold[k] + solved.passive[k] + solved.raise[k];
     if (total) for (const play of [solved.fold, solved.passive, solved.raise]) play[k] /= total;
