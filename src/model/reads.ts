@@ -17,6 +17,9 @@ export interface SeatRead {
   /** times it could bet or raise after the flop, and how often it did */
   couldBet: number;
   bet: number;
+  /** how many of those times came with three or more still in, when everyone folds more and bets less */
+  facedBetInCrowd: number;
+  couldBetInCrowd: number;
 }
 /** by seat */
 export type Reads = SeatRead[];
@@ -31,6 +34,8 @@ export const noReads = (players: number): Reads =>
     foldedToBet: 0,
     couldBet: 0,
     bet: 0,
+    facedBetInCrowd: 0,
+    couldBetInCrowd: 0,
   }));
 
 /** the counts after one more finished hand */
@@ -47,10 +52,14 @@ export function updateReads(reads: Reads, hand: Pick<GameState, 'log' | 'players
     hand.log.forEach((action, i) => {
       if (action.seat !== seat || action.street === 'preflop') return;
       const facing = hand.log.slice(0, i).some((a) => a.street === action.street && a.type === 'raise');
+      const folded = hand.log.slice(0, i).filter((a) => a.type === 'fold').length;
+      const crowd = hand.players - folded > 2 ? 1 : 0;
       next.couldBet++;
+      next.couldBetInCrowd += crowd;
       if (action.type === 'raise') next.bet++;
       if (facing) {
         next.facedBet++;
+        next.facedBetInCrowd += crowd;
         if (action.type === 'fold') next.foldedToBet++;
       }
     });
@@ -58,16 +67,20 @@ export function updateReads(reads: Reads, hand: Pick<GameState, 'log' | 'players
   });
 }
 
-/** how often balanced players do these things here (measured on the Hard bots: tools/simulate.mjs) */
-export const TYPICAL = {foldToBet: 0.42, bet: 0.32};
+/** how often balanced players do these things with one opponent left, and with more (measured on balanced bots at a table of
+    callers) */
+const TYPICAL = {foldToBet: {alone: 0.46, crowd: 0.7}, bet: {alone: 0.36, crowd: 0.14}};
 /** a read counts for little until there are this many chances behind it */
 const DOUBT = 10;
 const FEWEST_CHANCES = 8;
 /** a habit is worth naming from this far off typical */
 const NOTABLE = 1.25;
 
-const rate = (times: number, chances: number, typical: number) =>
-  (times + DOUBT * typical) / (chances + DOUBT) / typical;
+/** how often it does something, compared with how often a balanced player would have in the same spots */
+function rate(times: number, chances: number, inCrowd: number, typical: {alone: number; crowd: number}): number {
+  const usual = ((chances - inCrowd) * typical.alone + inCrowd * typical.crowd) / chances;
+  return (times + DOUBT * usual) / (chances + DOUBT) / usual;
+}
 
 type HabitName = 'foldy' | 'sticky' | 'wild' | 'timid';
 export interface Habit extends Tendency {
@@ -115,8 +128,11 @@ const LESSON: Record<HabitName, Record<ActionType, string>> = {
 /** how a seat strays from balanced play after the flop, or null when nothing stands out yet */
 export function tendencyOf(read: SeatRead | undefined): Habit | null {
   if (!read) return null;
-  const folds = read.facedBet >= FEWEST_CHANCES ? rate(read.foldedToBet, read.facedBet, TYPICAL.foldToBet) : 1;
-  const raises = read.couldBet >= FEWEST_CHANCES ? rate(read.bet, read.couldBet, TYPICAL.bet) : 1;
+  const folds =
+    read.facedBet >= FEWEST_CHANCES
+      ? rate(read.foldedToBet, read.facedBet, read.facedBetInCrowd, TYPICAL.foldToBet)
+      : 1;
+  const raises = read.couldBet >= FEWEST_CHANCES ? rate(read.bet, read.couldBet, read.couldBetInCrowd, TYPICAL.bet) : 1;
   const [foldy, sticky] = [folds > NOTABLE, folds < 1 / NOTABLE];
   const [wild, timid] = [raises > NOTABLE, raises < 1 / NOTABLE];
   if (!foldy && !sticky && !wild && !timid) return null;
