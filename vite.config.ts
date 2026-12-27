@@ -23,7 +23,7 @@ function preloadFontsInPage(): Plugin {
 
 export default defineConfig({
   plugins: [svelte(), preloadFontsInPage()],
-  // relative URLs: the app runs at a domain root (euchremaster.com) or under a sub-path (test/update.js)
+  // relative URLs: the app runs at a domain root or under a sub-path (test/update.js)
   base: './',
   // the live preview over Wi-Fi: http://<mac>.local
   server: {allowedHosts: ['.local']},

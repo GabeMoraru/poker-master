@@ -3,7 +3,7 @@
 import {canAddToHomeScreen} from '../lib/platform.ts';
 import {loadSaved, save, STORAGE_KEYS} from '../lib/storage.ts';
 
-export type SheetName = 'menu' | 'howTo' | 'addToHomeScreen';
+export type SheetName = 'menu' | 'howTo' | 'notes' | 'breakdown' | 'addToHomeScreen';
 export const ui = $state({sheet: null as SheetName | null});
 
 export const openSheet = (name: SheetName) => (ui.sheet = name);

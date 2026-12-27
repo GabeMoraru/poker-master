@@ -2,11 +2,11 @@
    full storage) is reported once in the console and the app keeps playing from memory. */
 
 export const STORAGE_KEYS = {
-  settings: 'euchre.settings.v1',
-  game: 'euchre.game.v1',
-  stats: 'euchre.stats.v1',
+  settings: 'poker.settings.v1',
+  game: 'poker.game.v1',
+  stats: 'poker.stats.v1',
   /** true once the Add to Home Screen guide has opened by itself (it does so once, on a first visit in Safari) */
-  homeScreenGuideOffered: 'euchre.homeScreenGuideOffered.v1',
+  homeScreenGuideOffered: 'poker.homeScreenGuideOffered.v1',
 } as const;
 
 export function loadSaved<T>(key: string): T | null {

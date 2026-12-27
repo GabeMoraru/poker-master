@@ -76,6 +76,7 @@ export function explainPostflop(situation: Situation): Words {
   const theirs = makeupOf(situation.theirs, board);
   const best = options[0];
   const facing = view.legal.callAmount > 0;
+  const bets = best.action.type === 'raise';
   const they = situation.opponents > 1 ? 'the others' : 'they';
   const strengths = strengthsOn(board);
   const average = (weights: Weights) => {
@@ -86,7 +87,7 @@ export function explainPostflop(situation: Situation): Words {
   /** above 0: your possible hands suit this board better than theirs */
   const edge = average(situation.own) - average(situation.theirs);
 
-  const why = whyBest(situation, best, facing, they, theirs);
+  const why = whyBest(situation, best, they, theirs);
   const details: string[] = [];
   if (best.action.type === 'raise') details.push(whySize(situation, best, theirs, edge));
   const difference = nextBest(options);
@@ -117,11 +118,11 @@ export function explainPostflop(situation: Situation): Words {
   if (facing) {
     steps.push({
       question: 'What price are you getting?',
-      answer: `${dollars(view.legal.callAmount)} to win ${dollars(situation.pot)}: you need to win {+${percent(numbers.potOdds!)}+} of the time to break even.`,
+      answer: `${dollars(view.legal.callAmount)} to win ${dollars(situation.pot)}: you need to win ${percent(numbers.potOdds!)} of the time to break even.`,
     });
     steps.push({
       question: 'What bets like that?',
-      answer: `${capital(they)} show up with ${describeMakeup(theirs)}. You beat that {+${percent(numbers.equity ?? 0)}+} of the time.`,
+      answer: `${capital(they)} show up with ${describeMakeup(theirs)}. You beat that ${percent(numbers.equity ?? 0)} of the time.`,
     });
   } else {
     steps.push({
@@ -130,8 +131,8 @@ export function explainPostflop(situation: Situation): Words {
         Math.abs(edge) < 0.025
           ? 'It suits both of you about equally.'
           : edge > 0
-            ? '{+It suits your hands better+}, so betting is easier.'
-            : '{-It suits theirs better-}, so check more.'
+            ? `{+It suits your hands better+}${bets ? ', so betting is easier' : ', though this hand gains little from a bet'}.`
+            : `{-It suits theirs better-}${bets ? ', so a bet needs a good reason, and this hand has one' : ', so check more'}.`
       }`,
       cards: view.board,
     });
@@ -150,7 +151,7 @@ export function explainPostflop(situation: Situation): Words {
   return {why, details, steps};
 }
 
-function whyBest(s: Situation, best: OptionValue, facing: boolean, they: string, theirs: Makeup): string {
+function whyBest(s: Situation, best: OptionValue, they: string, theirs: Makeup): string {
   const {numbers, holding} = s;
   const equity = numbers.equity ?? 0;
   const drawing = holding.outs >= 4 && holding.draws.length > 0;
@@ -165,19 +166,27 @@ function whyBest(s: Situation, best: OptionValue, facing: boolean, they: string,
       if (folds >= needed && called < 0.35)
         return `{+Bluff+}: ${percent(folds)} fold, and it only takes ${percent(needed)} to profit.`;
       if (s.view.street === 'river') return `{+Bluff+}: this hand rarely wins by checking, and ${percent(folds)} fold.`;
+      if (equity < 0.4)
+        return `{+Bluff+}: ${percent(folds)} fold now, and more give up when you bet again on later cards.`;
       return `{+Bet to protect it+}: ${percent(folds)} fold hands that could still outdraw you.`;
     }
     case 'call': {
       const needed = numbers.potOdds ?? 0;
+      if (percent(equity) === percent(needed))
+        return `Right at the price: you need ${percent(needed)} and win about that.`;
       if (equity >= needed + 0.02)
         return `{+The price is right+}: you need ${percent(needed)} and win about ${percent(equity)}.`;
       if (drawing && s.moneyBehind > 0)
         return `You win ${percent(equity)} against the ${percent(needed)} you need, but {+hitting wins more bets+}.`;
-      return `Close: you need ${percent(needed)} and win about ${percent(equity)}.`;
+      if (equity >= needed - 0.04) return `Close: you need ${percent(needed)} and win about ${percent(equity)}.`;
+      return `{+Worth staying+}: ${percent(equity)} against the ${percent(needed)} you need, but later bets and folds make up the gap.`;
     }
     case 'fold': {
       const needed = numbers.potOdds ?? 0;
-      if (equity < needed) return `{-Too expensive-}: you need ${percent(needed)} and win only ${percent(equity)}.`;
+      if (equity < needed && percent(equity) !== percent(needed))
+        return `{-Too expensive-}: you need ${percent(needed)} and win only ${percent(equity)}.`;
+      if (s.view.street === 'river')
+        return `Right at the price (${percent(needed)}), and {-a bet this size is rarely a bluff-}.`;
       return `You win ${percent(equity)} if it ended here, but {-more bets are coming-} and this hand can't stand them.`;
     }
     case 'check': {
@@ -186,7 +195,9 @@ function whyBest(s: Situation, best: OptionValue, facing: boolean, they: string,
       if (equity >= 0.7 && theirs.strong + theirs.topPair < 0.35)
         return `{+Let them catch up+}: few hands can call now, and checking invites a bluff.`;
       if (equity >= 0.45)
-        return `{+Good enough to win, not to bet+}: against the hands that call you win only ${percent(bet.equityWhenCalled ?? 0)}.`;
+        return (bet.equityWhenCalled ?? 0) >= 0.5
+          ? '{+Good enough to win, not to bet+}: a bet folds out the hands you beat and gets raised by the ones you do not.'
+          : `{+Good enough to win, not to bet+}: against the hands that call you win only ${percent(bet.equityWhenCalled ?? 0)}.`;
       if (drawing && s.view.street !== 'river')
         return `{+Take the free card+}: ${holding.outs} outs, and no bet to pay for them.`;
       if (bet.foldChance < bet.foldsNeeded)
@@ -194,7 +205,6 @@ function whyBest(s: Situation, best: OptionValue, facing: boolean, they: string,
       return `Better hands to bluff with exist; this one keeps ${percent(equity)} by checking.`;
     }
   }
-  return facing ? '' : '';
 }
 
 function whySize(s: Situation, best: OptionValue, theirs: Makeup, edge: number): string {
@@ -213,8 +223,8 @@ function whySize(s: Situation, best: OptionValue, theirs: Makeup, edge: number):
       ? `${name}: you hold the better cards overall, so {+a cheap bet does the job+} and risks little.`
       : `${name}: {+weaker hands still call+}, and little on ${texture.name} needs charging.`;
   if (share <= 0.95)
-    return theirs.draws >= 0.12 || texture.wetness >= 0.45
-      ? `${name}: {+draws have to pay+}. They are ${percent(theirs.draws)} of what they can have.`
+    return s.view.street !== 'river' && (theirs.draws >= 0.12 || texture.wetness >= 0.45)
+      ? `${name}: {+draws have to pay+}${theirs.draws >= 0.05 ? `. They are ${percent(theirs.draws)} of what they can have` : ''}.`
       : `${name}: ${strong ? '{+builds the pot+} while worse pairs still call' : 'big enough that {+middling hands fold+}'}.`;
   return strong
     ? `${name}, more than the pot: they have few hands that beat you, so {+make the callers pay the most+}.`
@@ -252,7 +262,7 @@ const describeMakeup = (m: Makeup) => {
   const parts: [string, number][] = [
     ['two pair or better', m.strong],
     ['top pair or an overpair', m.topPair],
-    ['a smaller pair', m.otherPairs],
+    ['a pair below top pair', m.otherPairs],
     ['a strong draw', m.draws],
     ['nothing much', m.air],
   ];

@@ -66,8 +66,51 @@ const NOTABLE = 1.25;
 const rate = (times: number, chances: number, typical: number) =>
   (times + DOUBT * typical) / (chances + DOUBT) / typical;
 
+type HabitName = 'foldy' | 'sticky' | 'wild' | 'timid';
+export interface Habit extends Tendency {
+  /** the count behind it: "folded to 12 of 15 bets" */
+  seen: string;
+  /** what it is, and what to do about it in general */
+  habit: string;
+  /** why each move works against it */
+  lesson: Record<ActionType, string>;
+}
+type ActionType = 'fold' | 'check' | 'call' | 'raise';
+const HABIT: Record<HabitName, string> = {
+  foldy: 'Folds too much. Bluff more, and believe the calls.',
+  sticky: 'Calls too much. Bet your good hands bigger and skip the bluffs.',
+  wild: 'Bets too much. Call more often and let the bets come.',
+  timid: 'Rarely bets without a hand. Give those bets credit.',
+};
+const LESSON: Record<HabitName, Record<ActionType, string>> = {
+  foldy: {
+    raise: 'a bet wins the pot more often than it should',
+    check: 'only better hands would call a bet',
+    call: 'staying in keeps the chance to take it later',
+    fold: 'this time the hand is real',
+  },
+  sticky: {
+    raise: 'worse hands will pay you',
+    check: 'a bluff will get called',
+    call: 'a raise would not fold anything out',
+    fold: 'there is no bluffing your way out of this one',
+  },
+  wild: {
+    raise: 'many of those bets are weak',
+    check: 'let the bet come to you',
+    call: 'many of those bets are weak',
+    fold: 'the hand is too weak even against that',
+  },
+  timid: {
+    raise: 'without a bet of their own they are usually weak',
+    check: 'a free card is likely',
+    call: 'the price is still good enough',
+    fold: 'when they bet, they have it',
+  },
+};
+
 /** how a seat strays from balanced play after the flop, or null when nothing stands out yet */
-export function tendencyOf(read: SeatRead | undefined): (Tendency & {text: string}) | null {
+export function tendencyOf(read: SeatRead | undefined): Habit | null {
   if (!read) return null;
   const folds = read.facedBet >= FEWEST_CHANCES ? rate(read.foldedToBet, read.facedBet, TYPICAL.foldToBet) : 1;
   const raises = read.couldBet >= FEWEST_CHANCES ? rate(read.bet, read.couldBet, TYPICAL.bet) : 1;
@@ -78,16 +121,12 @@ export function tendencyOf(read: SeatRead | undefined): (Tendency & {text: strin
     foldy || sticky
       ? `folded to ${read.foldedToBet} of ${read.facedBet} bets`
       : `bet or raised ${read.bet} of ${read.couldBet} chances`;
-  const habit = foldy
-    ? 'folds too much, so bluff more'
-    : sticky
-      ? 'calls too much, so bet good hands and skip the bluffs'
-      : wild
-        ? 'bets too much, so call more and let the bets come'
-        : 'rarely bets without a hand, so give those bets credit';
+  const habit = foldy ? 'foldy' : sticky ? 'sticky' : wild ? 'wild' : 'timid';
   return {
     folds: Math.min(2, Math.max(0.35, folds)),
     raises: Math.min(2, Math.max(0.35, raises)),
-    text: `${seen}: ${habit}.`,
+    seen,
+    habit: HABIT[habit],
+    lesson: LESSON[habit],
   };
 }

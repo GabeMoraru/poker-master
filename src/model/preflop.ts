@@ -22,7 +22,11 @@ import type {Advice} from './advice.ts';
 import type {PlayerView} from './view.ts';
 import type {Reads} from './reads.ts';
 export function advisePreflopView(view: PlayerView, _reads?: Reads): Advice {
-  const best = view.legal.canCheck ? ({type: 'check'} as const) : ({type: 'fold'} as const);
+  const best = view.legal.canCheck
+    ? ({type: 'check'} as const)
+    : view.log.length % 3 !== 1 && view.toMatch < 40
+      ? ({type: 'call'} as const)
+      : ({type: 'fold'} as const);
   return {
     best,
     options: [{action: best, allIn: false, expectedValue: 0, frequency: 1}],

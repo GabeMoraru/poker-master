@@ -14,19 +14,15 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('fresh')) {
 
 enableActivePressStyles();
 mount(App, {target: document.body});
-// a first visit in Safari: once the front door has lit up and the Jacks have all turned over (Home.svelte's INTRO
+// a first visit in Safari: once the front door has lit up and the Aces have all turned over (Home.svelte's INTRO
 // ends near 2.4 s), show how to add the app to the Home Screen; sooner, the sheet rises over the cards mid-flip
 const HOME_SCREEN_GUIDE_DELAY_MS = 2600;
 setTimeout(offerHomeScreenGuideOnFirstVisit, HOME_SCREEN_GUIDE_DELAY_MS);
 
-// production bundles (the test build too): a deploy while the app is open reloads into it, but only between games
-// or hands, with no sheet open (the saved game resumes)
+// production bundles (the test build too): a deploy while the app is open reloads into it, but only between
+// hands or from the home screen, with no sheet open (the saved game resumes)
 if (import.meta.env.PROD)
-  watchForNewBuild(
-    () =>
-      !ui.sheet &&
-      (table.screen === 'home' || !table.game || ['handOver', 'gameOver', 'bid1'].includes(table.game.phase)),
-  );
+  watchForNewBuild(() => !ui.sheet && (table.screen === 'home' || !table.game || !!table.game.result));
 // production only: offline launch and cached files (public/sw.js); the dev server and test build stay uncached
 if (import.meta.env.PROD && import.meta.env.MODE !== 'test' && 'serviceWorker' in navigator)
   addEventListener('load', () =>

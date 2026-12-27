@@ -32,6 +32,10 @@ export interface SolveSpec {
   history: readonly SolverAction[];
   /** start mid-street, at a decision, with ranges that already account for the betting so far (then no history) */
   from?: {player: 0 | 1; put: [number, number]; lastRaise: number; raises: number};
+  /** a size to weigh at the decision asked about, next to the usual ones */
+  alsoTo?: number;
+  /** one of the two stands for several players: a weak hand gets no more than its equity (someone will call its bluffs) */
+  crowd?: boolean;
   /** the least a first bet may be */
   minBet: number;
   iterations?: number;
@@ -106,13 +110,14 @@ interface Classes {
 }
 
 const BET_FRACTIONS = {
-  flop: {asked: [0.33, 0.75, 1.25], other: [0.33, 0.75]},
+  flop: {asked: [0.33, 0.55, 0.8], other: [0.33, 0.75]},
   turn: {asked: [0.33, 0.75, 1.25], other: [0.66]},
   river: {asked: [0.33, 0.75, 1.25], other: [0.75]},
   /** the river inside a turn solve */
   riverAhead: {asked: [], other: [0.75]},
 } as const;
 const RAISE_FRACTION = 0.5;
+const ASKED_RAISE_FRACTIONS = [0.4, 0.75];
 /** bets and raises on one street; after one fewer, the next is all in */
 const MOST_RAISES = 3;
 /** ...on the river inside a turn solve, and on turn lines that did not happen */
@@ -335,8 +340,7 @@ export class Solver {
           : MOST_RAISES;
       if (raises < most) {
         if (facing > 0) {
-          add(current + RAISE_FRACTION * base);
-          if (asked) add(current + 1 * base);
+          for (const fraction of asked ? ASKED_RAISE_FRACTIONS : [RAISE_FRACTION]) add(current + fraction * base);
         } else for (const fraction of BET_FRACTIONS[streetName][asked ? 'asked' : 'other']) add(fraction * base);
       }
       if (
@@ -344,6 +348,7 @@ export class Solver {
         (most === MOST_RAISES && raises >= most - 1)
       )
         sizes.add(stack);
+      if (asked && this.spec.alsoTo) add(this.spec.alsoTo);
     }
     // what really happened is in the tree at its real size, in place of the size nearest to it
     const real = history[historyIndex];
@@ -561,16 +566,18 @@ export class Solver {
     }
     const pot = this.spec.pot + put[0] + put[1];
     const behind = (this.spec.stack - put[0]) / pot;
+    const worth = (equity: number, i: number) => {
+      if (behind <= 0) return equity;
+      const share = realizedShare(equity, this.swing![player][i], player === 1, behind);
+      return this.spec.crowd && equity < 0.5 ? Math.min(equity, share) : share;
+    };
     for (let i = 0; i < this.sizes[player]; i++) {
       const weight = blocked[i];
       if (weight < 1e-12) {
         values[i] = 0;
         continue;
       }
-      const share = values[i] / weight;
-      values[i] =
-        weight *
-        (pot * (behind > 0 ? realizedShare(share, this.swing![player][i], player === 1, behind) : share) - put[player]);
+      values[i] = weight * (pot * worth(values[i] / weight, i) - put[player]);
     }
     return values;
   }

@@ -4,7 +4,7 @@ import {serveTestBuild} from './app.js';
 let served;
 export async function globalSetup() {
   served = await serveTestBuild();
-  process.env.EUCHRE_TEST_URL = served.url;
+  process.env.POKER_TEST_URL = served.url;
 }
 export async function globalTeardown() {
   await served?.close();

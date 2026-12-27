@@ -1,6 +1,6 @@
 // Opens the app once its modules expose window.T (see src/main.ts).
 // Tests run against one build of the app (`vite build --mode test`: the production bundle plus window.T), served statically.
-// `npm test` builds it once for every test file (test/support/setup.js passes EUCHRE_TEST_URL); a file run on its own builds its own.
+// `npm test` builds it once for every test file (test/support/setup.js passes POKER_TEST_URL); a file run on its own builds its own.
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 
 /** Builds the test bundle into a temporary folder and serves it; `close()` stops the server and removes the folder. */
 export async function serveTestBuild() {
-  const outDir = mkdtempSync(join(tmpdir(), 'euchre-test-'));
+  const outDir = mkdtempSync(join(tmpdir(), 'poker-test-'));
   await build({root, mode: 'test', logLevel: 'error', build: {outDir, emptyOutDir: true}});
   const server = await preview({root, logLevel: 'error', build: {outDir}, preview: {host: '127.0.0.1', port: 0}});
   return {
@@ -28,7 +28,7 @@ export async function serveTestBuild() {
 
 let ownServer;
 const appUrl = async () => {
-  if (process.env.EUCHRE_TEST_URL) return process.env.EUCHRE_TEST_URL;
+  if (process.env.POKER_TEST_URL) return process.env.POKER_TEST_URL;
   ownServer ??= serveTestBuild().then((served) => {
     // never keep a finished test process alive, and leave no build behind
     served.server.httpServer.unref();
