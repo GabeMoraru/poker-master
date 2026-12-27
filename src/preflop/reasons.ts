@@ -140,7 +140,7 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
   // a small pair calls a raise for its set alone: 1 in 8.5, so that is what the call must bring back
   const setPrice =
     rank > 0 && !s.jam && t.pair && t.high > 5 && cost > 0
-      ? `this call of ${size(cost)} big blinds must then bring back about ${size(8.5 * cost)} big blinds`
+      ? `to pay by itself, this call of ${size(cost)} big blinds must then bring back about ${size(8.5 * cost)} big blinds`
       : null;
 
   let reason: string;
@@ -189,7 +189,7 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
   else if (second && gap < 0.1) details.push(`It is close: ${verb(second.type)} is worth almost the same.`);
   if (pick.type === 'call' && rank === 1 && seat === players - 1 && !s.jam && !reason.startsWith(asset(hand)))
     details.push(`${asset(hand)}.`);
-  if (setPrice && pick.type === 'call') details.push(`A set comes one time in eight: to pay by itself, ${setPrice}.`);
+  if (setPrice && pick.type === 'call') details.push(`A set comes one time in eight: ${setPrice}.`);
   if (pick.type === 'raise') {
     if (pick.allIn && rank > 0)
       details.push(`A smaller raise would commit too much of your stack to fold later, so move all-in.`);

@@ -91,8 +91,14 @@ export function explainPostflop(situation: Situation): Words {
   const details: string[] = [];
   if (best.action.type === 'raise') details.push(whySize(situation, best, theirs, edge));
   const sizes = equalSizes(situation);
-  const difference = sizes ?? nextBest(options);
-  if (difference) details.push(difference);
+  const passive = options.find((option) => option.action.type !== 'raise');
+  const difference = nextBest(options);
+  if (!sizes && difference) details.push(difference);
+  if (sizes) {
+    details.push(sizes);
+    if (passive && passive.expectedValue >= best.expectedValue - closeCall(situation.pot))
+      details.push(`${capital(actionName(passive))} is worth about as much.`);
+  }
   const blocker = blockerOf(situation);
   if (blocker && !why.includes(blocker)) details.push(`${capital(blocker)}.`);
   if (holding.flushCanLose) details.push('Your flush would not be the best one: {-a higher flush beats it-}.');

@@ -1,7 +1,7 @@
 // The rules engine, what a seat may know, and what must hold for any advice, in Node.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {advise, sameAction, valueOf} from '../src/model/coach.ts';
+import {advise, closeCall, sameAction, valueOf} from '../src/model/coach.ts';
 import {botAction, castCharacters} from '../src/model/bots.ts';
 import {idOf} from '../src/model/cards.ts';
 import {nextChips, roundToChips} from '../src/model/chips.ts';
@@ -349,6 +349,31 @@ test('the highest missing card of the flush suit is pointed out, and only that o
     assert.doesNotMatch(wordsOf(onBoard(hole, river, checks)), /flush suit/, hole);
 });
 
+test('equal sizes are called equal, and do not hide that checking is as good', () => {
+  for (const [hole, board] of [
+    [
+      ['2H', '4S'],
+      ['KH', '7S', 'QC', '9H', '5H'],
+    ],
+    [
+      ['6H', '5D'],
+      ['7H', '8S', 'TH', '5C', 'QD'],
+    ],
+    [
+      ['2S', '6S'],
+      ['TS', '3H', '3S', 'AS', '3C'],
+    ],
+  ]) {
+    const advice = onBoard(hole, board);
+    const [best, ...others] = advice.options;
+    const equal = others.filter((option) => option.expectedValue >= best.expectedValue - closeCall(12));
+    const sizes = best.action.type === 'raise' && equal.some((option) => option.action.type === 'raise');
+    assert.equal(/size matters little/.test(wordsOf(advice)), sizes);
+    if (sizes && equal.some((option) => option.action.type === 'check'))
+      assert.match(wordsOf(advice), /Checking is worth/);
+  }
+});
+
 test('one pair with a lot left to play for gets a warning', () => {
   const flop = ['KH', '9D', '2C', '7S', 'TD'];
   assert.match(wordsOf(onBoard(['KS', 'QS'], flop)), /one pair rarely wants/);
@@ -361,6 +386,6 @@ test('a small pair hears what its call must bring back', () => {
     const game = applyAction(dealHand({players: 2, button: 1, holes: {0: hole}}), {type: 'raise', to});
     return wordsOf(advise(viewFor(game, 0)));
   };
-  assert.match(facing(['3S', '3C'], 12), /this call of \$10 must then bring back about \$85/);
+  assert.match(facing(['3S', '3C'], 12), /to pay by itself, this call of \$10 must then bring back about \$85/);
   assert.doesNotMatch(facing(['AS', 'AC'], 12), /bring back/);
 });
