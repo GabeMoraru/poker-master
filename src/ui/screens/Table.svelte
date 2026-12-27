@@ -11,6 +11,7 @@
     coach,
     continueAfterHand,
     dismissNudge,
+    doneViewingHands,
     HUMAN,
     skipToEnd,
     table,
@@ -59,10 +60,11 @@
   }
 
   const game = $derived(table.game!);
-  // with the coach off, the table moves up to make room for the tab
-  const geometry = $derived(
-    tableGeometry(width, height, safe.top, safe.bottom, settings.learning !== 'off' || table.tabShown, game.players),
+  // with the coach off, the table moves up to make room for the tab; nine open hands take the coach's room until then
+  const roomBelow = $derived(
+    table.tabShown || (settings.learning !== 'off' && !(table.viewingHands && game.players > 6)),
   );
+  const geometry = $derived(tableGeometry(width, height, safe.top, safe.bottom, roomBelow, game.players));
   const pot = $derived(potSize(game));
   /** the pot in the middle: this street's bets still sit with their players */
   const potInMiddle = $derived(
@@ -143,6 +145,7 @@
     dealKey={table.dealsSoFar}
     dealtHere={table.dealtHere}
     pot={table.pot}
+    showHands={settings.showHands}
     onseat={openNotesOn}
   />
 
@@ -197,6 +200,7 @@
       recommended={settings.learning === 'optimal' && advice ? advice.best : null}
       onact={(action) => act(action)}
       onskip={!youAreIn() && !game.result && !table.skipping ? skipToEnd : null}
+      oncontinue={table.viewingHands && !table.tabShown ? doneViewingHands : null}
     />
   </div>
 

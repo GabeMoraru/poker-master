@@ -1,4 +1,4 @@
-<!-- The menu: opponents, players for the next game, the coach's notes on the table, new game, how to play, Add to Home
+<!-- The menu: opponents, players for the next game, seeing every hand, the coach's notes on the table, new game, how to play, Add to Home
      Screen (its demo, again), home. The coach is switched by the neon sign in the header, nowhere else. -->
 <script lang="ts">
   import {DIFFICULTIES} from '../../model/characters.ts';
@@ -65,6 +65,26 @@
 </section>
 
 {#if waitsForNewGame}<p class="note" transition:rise>These start with your next new game.</p>{/if}
+
+<section class="group">
+  <h3>Show all hands</h3>
+  <Choice
+    id="showHandsChoice"
+    options={[
+      {value: false, label: 'Off'},
+      {value: true, label: 'On'},
+    ]}
+    value={settings.showHands}
+    onpick={(on) => (settings.showHands = on)}
+  />
+  {#key settings.showHands}
+    <p class="note" in:rise>
+      {settings.showHands
+        ? "After each hand you see everyone's cards, even folded ones. Tap Continue when you're done."
+        : 'Folded cards stay hidden, like at a real table.'}
+    </p>
+  {/key}
+</section>
 
 <div class="actions">
   <button class="coasterButton primary" id="newGame" onclick={onnewgame}>New game</button>

@@ -1,4 +1,4 @@
-/* Player settings: the coach, the opponents' difficulty, the table's size. Saved on every change. */
+/* Player settings: the coach, the opponents' difficulty, the table's size, seeing every hand. Saved on every change. */
 import {DIFFICULTIES, type Difficulty} from '../model/characters.ts';
 import {TABLE_SIZES} from '../model/game.ts';
 import {loadSaved, save, STORAGE_KEYS} from '../lib/storage.ts';
@@ -13,6 +13,8 @@ export interface Settings {
   difficulty: Difficulty;
   /** players at the next table (the game in progress keeps its own) */
   players: number;
+  /** once a hand is over, every opponent's cards turn over, folded ones too, until you continue */
+  showHands: boolean;
 }
 
 function initialSettings(): Settings {
@@ -23,6 +25,7 @@ function initialSettings(): Settings {
     learning: oneOf(LEARNING_MODES, saved?.learning, 'hints'),
     difficulty: oneOf(DIFFICULTIES, saved?.difficulty, 'medium'),
     players: oneOf<number>(TABLE_SIZES, saved?.players, 6),
+    showHands: saved?.showHands === true,
   };
 }
 

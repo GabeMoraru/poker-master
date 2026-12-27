@@ -33,7 +33,7 @@
     const winners = [...new Set(result.pots.flatMap((pot) => pot.winners))];
     const names = winners.map((seat) => SEAT_NAMES[seat]);
     if (!result.showdown)
-      return winners[0] === HUMAN ? 'Everyone else folded.' : `${names[0]} takes it, no cards shown.`;
+      return winners[0] === HUMAN ? 'Everyone else folded.' : `${names[0]} takes it. Everyone else folded.`;
     const hand = describeScore(evaluate([...game.seats[winners[0]].hole, ...game.board].map(idOf)));
     return names.length > 1
       ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} split it.`
