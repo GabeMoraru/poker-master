@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import {advise, sameAction, valueOf} from '../src/model/coach.ts';
 import {botAction, castCharacters} from '../src/model/bots.ts';
 import {idOf} from '../src/model/cards.ts';
+import {nextChips, roundToChips} from '../src/model/chips.ts';
 import {describeScore, evaluate} from '../src/model/evaluate.ts';
 import {
   applyAction,
@@ -164,4 +165,20 @@ test('the move that ends a street can be shown before it is swept away', () => {
   );
   assert.equal(lastMoveOfStreet(dealHand({players: 2, button: 1}), before), null, 'the street goes on');
   assert.equal(lastMoveOfStreet(before, applyAction(before, {type: 'fold'})), null, 'a fold puts nothing out');
+});
+
+test('raises are amounts players put out, as at a casino table', () => {
+  assert.deepEqual([4.4, 13, 17, 32, 104, 500].map((x) => roundToChips(x)), [4, 12, 15, 30, 100, 200]);
+  assert.equal(roundToChips(17, 16), 20, 'never under the smallest legal raise');
+  assert.equal(roundToChips(300, 201), 201);
+  assert.deepEqual([nextChips(12, 1), nextChips(17, -1), nextChips(17, 1), nextChips(200, 1)], [15, 15, 20, 200]);
+  const openings = (players, character, difficulty) =>
+    Array.from({length: 60}, (_, seed) => {
+      const game = dealHand({players, button: 0, randomState: seed});
+      const action = botAction(viewFor(game, game.turn), character, difficulty, seed);
+      return action.type === 'raise' ? [action.to] : [];
+    }).flat();
+  assert.deepEqual([...new Set(openings(6, 'balanced', 'hard'))], [10]);
+  assert.deepEqual([...new Set(openings(2, 'balanced', 'hard'))], [5]);
+  assert.deepEqual([...new Set(openings(6, 'wild', 'medium'))].sort(), [10, 15]);
 });
