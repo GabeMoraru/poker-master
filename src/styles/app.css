@@ -1,0 +1,334 @@
+/* Tokens and base styles. Look: a late-night Midwest tavern table (walnut, printed beer coasters, chalk, neon).
+   Motion curves and durations live here only (lib/motion.ts reads them). Component styles sit in their components. */
+/* The fonts' latin subsets, woff2 only: every Safari this app supports reads it, so the @fontsource CSS's woff
+   fallbacks would only add files to the deploy. */
+@font-face {
+  font-family: 'Yellowtail';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/yellowtail/files/yellowtail-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alfa Slab One';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/alfa-slab-one/files/alfa-slab-one-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2') format('woff2');
+}
+
+:root {
+  /* wood */
+  --walnut-0: #1c120b;
+  --walnut-1: #2b1a0f;
+  --walnut-2: #3a2414;
+  --walnut-3: #5a3a22;
+  --pine: #b07a45;
+  /* printed coaster and card stock */
+  --card-stock: #f4ead3;
+  --coaster: #efe2c4;
+  --coaster-shade: #e0cfa8;
+  --brick: #b8352a;
+  --brick-deep: #8e2a1f;
+  --mustard: #e2a93b;
+  --bottle: #245a44;
+  --bottle-deep: #183e2f;
+  --ink-red: #b8352a;
+  --ink-black: #231a14;
+  /* chalk and neon */
+  --slate: #23292a;
+  --slate-2: #2e3536;
+  --chalk: #f1ede2;
+  --chalk-dim: #b9b6ac;
+  --chalk-red: #ff9585;
+  --chalk-green: #9ddb8f;
+  --neon-mustard: #ffc44a;
+  --neon-pink: #ff5a5f;
+  --text: #f6ecd6;
+  --text-dim: #cdb995;
+
+  --font-script: 'Yellowtail', cursive;
+  --font-slab: 'Alfa Slab One', serif;
+  --font-ui: 'Barlow Condensed', system-ui, sans-serif;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-fast: 150ms;
+  --dur-base: 320ms;
+  --dur-slow: 560ms;
+
+  /* the screen's height: svh in Safari (its toolbars come and go); lvh on the Home Screen, see below */
+  --screen: 100svh;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  color-scheme: dark;
+  accent-color: var(--mustard);
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  overscroll-behavior: none;
+}
+/* iOS 26+ Home Screen app (viewport-fit=cover, black-translucent): after a launch or reload WebKit can make the
+   layout viewport env(safe-area-inset-top) shorter than the screen, leaving a dead strip at the foot (WebKit bug
+   301108). A root at least that much taller gets the whole screen back, capped at 100lvh so it never scrolls; it
+   needs the root free to grow: an overflow: hidden root kept the dead strip. svh and dvh keep the short height
+   there, so screen-tall boxes use --screen. Same as forma. */
+@media (display-mode: standalone) {
+  html {
+    min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+  }
+  :root {
+    --screen: 100lvh;
+  }
+}
+body {
+  /* the table and front door are exactly one screen tall: nothing scrolls, and a card flying off the edge never
+     widens the page */
+  overflow-x: clip;
+}
+body {
+  background: var(--walnut-0);
+  color: var(--text);
+  font: 500 17px/1.35 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  font-variant-numeric: tabular-nums;
+}
+::selection {
+  background: var(--mustard);
+  color: var(--ink-black);
+}
+button {
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: scale var(--dur-fast) var(--ease-out);
+}
+/* the press: every button sinks under the finger the moment it lands (the `scale` property, apart from any
+   transform). A button whose own transition list replaces this one names `scale` in it too. */
+button:active:not(:disabled) {
+  scale: 0.96;
+}
+:focus-visible {
+  outline: 2px solid var(--neon-mustard);
+  outline-offset: 3px;
+}
+
+/* the table top: lacquered walnut planks under a hanging lamp. Grain = stretched noise; planks = hairline seams. */
+.wood {
+  background-color: var(--walnut-1);
+  background-image:
+    radial-gradient(120% 70% at 50% 38%, rgb(255 190 110 / 0.2), transparent 62%),
+    radial-gradient(160% 100% at 50% 40%, transparent 55%, rgb(8 4 2 / 0.75)),
+    repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgb(10 5 2 / 0.55) calc(25% - 1px) 25%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.42 0.012' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.36 0 0 0 0 0.21 0 0 0 0 0.1 0 0 0 1.1 -0.35'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23g)'/%3E%3C/svg%3E"),
+    linear-gradient(
+      90deg,
+      var(--walnut-2),
+      var(--walnut-1) 30%,
+      var(--walnut-2) 55%,
+      var(--walnut-1) 80%,
+      var(--walnut-2)
+    );
+  background-size:
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    400px 100%,
+    100% 100%;
+}
+
+/* a printed beer mat as a button: matte pulp board die-cut to a rounded square (round: a coaster), brick ink, a
+   two-rule border, a board-thick soft edge. Never glossy, never a pill. */
+.coasterButton {
+  --board: var(--coaster);
+  --ink: var(--brick);
+  appearance: none;
+  border: 0;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 13px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.33 0 0 0 0 0.18 0 0 0 0.16 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23p)'/%3E%3C/svg%3E"),
+    var(--board);
+  color: var(--ink);
+  font: 19px/1 var(--font-slab);
+  letter-spacing: 0.02em;
+  /* a beer mat's label is one line: a wrapped label reads as a broken button */
+  white-space: nowrap;
+  box-shadow:
+    inset 0 0 0 3px var(--board),
+    inset 0 0 0 4.5px var(--ink),
+    inset 0 0 0 6.5px var(--board),
+    inset 0 0 0 7.2px color-mix(in srgb, var(--ink) 55%, transparent),
+    0 1px 1px rgb(60 35 15 / 0.5),
+    0 6px 12px -5px rgb(0 0 0 / 0.75);
+  transition:
+    scale var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.coasterButton.primary {
+  --board: var(--brick);
+  --ink: var(--coaster);
+}
+.coasterButton.round {
+  width: 56px;
+  height: 56px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 16px;
+  flex: none;
+}
+.coasterButton:disabled {
+  opacity: 0.4;
+}
+
+/* a round wooden token (menu, close) */
+.token {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, rgb(255 220 170 / 0.35), transparent 55%),
+    radial-gradient(circle, var(--pine), #7a5230);
+  color: var(--walnut-0);
+  box-shadow:
+    inset 0 -3px 0 rgb(0 0 0 / 0.25),
+    0 4px 10px -3px rgb(0 0 0 / 0.7);
+}
+.token svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* the coach's card: a printed tavern menu card on cream stock in a wooden holder, with a brick hairline inside the
+   rim. Light stock, so suits print in the cards' own inks: black spades and clubs, red hearts and diamonds. */
+.menuCard {
+  --ink-dim: #6e5c47;
+  --pip-black: var(--ink-black);
+  --pip-red: var(--ink-red);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.33 0 0 0 0 0.18 0 0 0 0.12 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23p)'/%3E%3C/svg%3E"),
+    var(--card-stock);
+  color: var(--ink-black);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 0 0 5px #6b4527,
+    inset 0 0 0 6px #3b2414,
+    inset 0 0 0 8px var(--card-stock),
+    inset 0 0 0 9px color-mix(in srgb, var(--brick) 50%, transparent),
+    0 10px 24px -10px rgb(0 0 0 / 0.85);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* screen changes: a View Transition (lib/motion.ts viewTransition) slides the table in over the home screen */
+html[data-nav='push']::view-transition-old(root) {
+  animation: var(--dur-slow) var(--ease-out) both screenOutLeft;
+}
+html[data-nav='push']::view-transition-new(root) {
+  animation: var(--dur-slow) var(--ease-out) both screenInRight;
+}
+html[data-nav='pop']::view-transition-old(root) {
+  animation: var(--dur-slow) var(--ease-out) both screenOutRight;
+}
+html[data-nav='pop']::view-transition-new(root) {
+  animation: var(--dur-slow) var(--ease-out) both screenInLeft;
+}
+/* the coaster and the cards have their own snapshots (Coaster, Table): they slide with the table, by the screen's
+   width (a snapshot's own 100% is its own width) */
+html[data-nav='push']::view-transition-new(table-coaster),
+html[data-nav='push']::view-transition-new(table-cards) {
+  animation: var(--dur-slow) var(--ease-out) both tableInRight;
+}
+html[data-nav='pop']::view-transition-old(table-coaster),
+html[data-nav='pop']::view-transition-old(table-cards) {
+  animation: var(--dur-slow) var(--ease-out) both tableOutRight;
+}
+@keyframes tableInRight {
+  from {
+    transform: translateX(100vw);
+  }
+}
+@keyframes tableOutRight {
+  to {
+    transform: translateX(100vw);
+  }
+}
+@keyframes screenOutLeft {
+  to {
+    transform: translateX(-28%) scale(0.96);
+    opacity: 0.4;
+  }
+}
+@keyframes screenInRight {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes screenOutRight {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes screenInLeft {
+  from {
+    transform: translateX(-28%) scale(0.96);
+    opacity: 0.4;
+  }
+}
+
+/* reduced motion: CSS transitions may change color and fade, never move anything */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-property:
+      opacity, color, background-color, border-color, outline-color, box-shadow, text-shadow !important;
+  }
+}
