@@ -5,7 +5,7 @@
   import {idOf} from '../../model/cards.ts';
   import {dollars} from '../../model/explain.ts';
   import type {GameState} from '../../model/game.ts';
-  import {HUMAN, SEAT_NAMES, type ReviewedMove} from '../../app/table.svelte.ts';
+  import {HUMAN, SEAT_NAMES, type ReviewedMove} from '../../app/tableState.svelte.ts';
   import {arrive, EASE, screenChangeMs} from '../../lib/motion.ts';
   import {rise} from '../motion.ts';
   import {describeAction, money, signedMoney} from './describe.ts';

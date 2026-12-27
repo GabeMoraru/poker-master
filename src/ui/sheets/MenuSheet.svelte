@@ -4,7 +4,7 @@
   import {DIFFICULTIES} from '../../model/characters.ts';
   import {TABLE_SIZES} from '../../model/game.ts';
   import {settings} from '../../app/settings.svelte.ts';
-  import {table} from '../../app/table.svelte.ts';
+  import {table} from '../../app/tableState.svelte.ts';
   import Choice from '../parts/Choice.svelte';
   import {canAddToHomeScreen} from '../../lib/platform.ts';
   import {rise} from '../motion.ts';
