@@ -18,7 +18,7 @@
     yourTurn,
   } from '../../app/table.svelte.ts';
   import {settings} from '../../app/settings.svelte.ts';
-  import {openSheet} from '../../app/ui.svelte.ts';
+  import {openNotesOn, openSheet} from '../../app/ui.svelte.ts';
   import {reducedMotion} from '../../lib/motion.ts';
   import {popIn, pulse} from '../motion.ts';
   import ActionBar from '../table/ActionBar.svelte';
@@ -103,6 +103,7 @@
     style:top="{geometry.felt.top}px"
     style:width="{geometry.felt.width}px"
     style:height="{geometry.felt.height}px"
+    style:border-radius="{geometry.felt.radius}px"
   ></div>
 
   <div class="pot" style:left="{geometry.pot.x}px" style:top="{geometry.pot.y}px">
@@ -141,7 +142,7 @@
     dealKey={table.dealsSoFar}
     dealtHere={table.dealtHere}
     pot={table.pot}
-    onseat={() => openSheet('notes')}
+    onseat={openNotesOn}
   />
 
   <div
@@ -219,7 +220,6 @@
   /* the back room's felt: oxblood wool with a stitched line, in a rail of the same walnut */
   .felt {
     position: absolute;
-    border-radius: 50% / 50%;
     background:
       radial-gradient(75% 60% at 50% 40%, rgb(255 196 130 / 0.2), transparent 70%),
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.02 0 0 0 0 0.02 0 0 0 0.35 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23p)'/%3E%3C/svg%3E"),
@@ -272,6 +272,9 @@
     height: calc(var(--card-width) * 1.4);
     width: calc(var(--card-width) * 5 + 16px);
     justify-content: flex-start;
+    /* printed on the felt: where the five cards go */
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 140'%3E%3Crect x='2' y='2' width='96' height='136' rx='8' fill='none' stroke='%23f6d6aa' stroke-opacity='.2' stroke-width='2'/%3E%3C/svg%3E")
+      0 0 / var(--card-width) 100% space no-repeat;
   }
   .boardCard {
     width: var(--card-width);

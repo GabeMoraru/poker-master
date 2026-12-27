@@ -1,12 +1,13 @@
-// Run with Playwright. The app fits an iPhone: at the smallest (320×568), a common (390×844) and the largest (440×956)
+// Run with Playwright. The app fits an iPhone: at the smallest (320×568), an iPhone SE's (375×667), a common (390×844) and the largest (440×956)
 // screen, with 2, 6 and 9 players, every control is on screen, unclipped and at least 44 px to tap; the coach is clear of
-// your cards, the plates are clear of each other and of the board, and nothing scrolls. Then hands are played through
+// your cards, the plates are clear of each other and of the board, no bet is covered or covers a card, and nothing scrolls. Then hands are played through
 // the screen itself, tap by tap, hints and all, with no page errors, and a reload finds the game as it was.
 import assert from 'node:assert/strict';
 import open, {launch} from './support/app.js';
 
 const SIZES = [
   [320, 568],
+  [375, 667],
   [390, 844],
   [440, 956],
 ];
@@ -47,6 +48,14 @@ function layoutProblems() {
   plates.forEach((plate, i) =>
     cards.forEach((card, j) => meet(plate, card) && out.push(`plate ${i} covers card ${j}`)),
   );
+  // every bet in full view: clear of the cards, the pot and the other bets
+  const chips = [...document.querySelectorAll('.seat .chip')].map((el) => el.getBoundingClientRect());
+  const pot = box('#pot');
+  chips.forEach((chip, i) => {
+    if (cards.some((card) => meet(chip, card))) out.push(`bet ${i} meets a card`);
+    if (pot && meet(chip, pot)) out.push(`bet ${i} meets the pot`);
+    chips.slice(i + 1).forEach((other, j) => meet(chip, other) && out.push(`bets ${i} and ${i + j + 1} meet`));
+  });
   const [coach, hole, header] = [box('.coach'), box('#hole'), box('.header')];
   if (coach && hole && coach.top < hole.bottom - 2)
     out.push(`the coach covers your cards by ${hole.bottom - coach.top}`);
@@ -67,7 +76,28 @@ try {
         for (const found of await p.evaluate(layoutProblems)) problems.push(`${width}×${height} ${what}: ${found}`);
       };
       await look('home');
-      for (const players of [2, 6, 9])
+      for (const players of [2, 6, 9]) {
+        // everyone has called a bet on the river
+        await p.evaluate((players) => {
+          T.pace.scale = 0.02;
+          Object.assign(T.settings, {players, learning: 'optimal'});
+          T.startNewGame(players);
+          T.leaveTable();
+          let game = JSON.parse(JSON.stringify(T.table.game));
+          const goesOn = () => game.street !== 'river' || game.turn !== T.HUMAN || !game.toMatch;
+          while (goesOn()) {
+            const legal = T.legalActions(game);
+            const bets = game.street === 'river' && game.turn !== T.HUMAN && !game.toMatch;
+            game = T.applyAction(
+              game,
+              bets ? {type: 'raise', to: 18} : legal.canCheck ? {type: 'check'} : {type: 'call'},
+            );
+          }
+          T.table.game = game;
+          T.openTable();
+        }, players);
+        await p.waitForFunction(() => T.coach.advice, null, {timeout: 20000});
+        await look(`${players} players, a bet everyone called`);
         for (const learning of ['off', 'hints', 'optimal']) {
           // to the first decision with a board, nobody folding before it
           await p.evaluate(
@@ -103,6 +133,7 @@ try {
           await look(`${at}, "Sure?"`);
           await p.evaluate(() => T.dismissNudge());
         }
+      }
       for (const sheet of ['menu', 'howTo', 'notes', 'breakdown']) {
         await p.evaluate((name) => T.openSheet(name), sheet);
         await look(sheet);

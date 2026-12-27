@@ -23,7 +23,7 @@
     dealKey: number;
     dealtHere: boolean;
     pot: 'middle' | 'paying' | 'paid';
-    onseat: () => void;
+    onseat: (seat: number) => void;
   } = $props();
 
   const WORD: Record<string, string> = {fold: 'Fold', check: 'Check', call: 'Call', raise: 'Raise'};
@@ -75,7 +75,7 @@
     {/each}
     <button
       class="plate"
-      onclick={onseat}
+      onclick={() => onseat(seat)}
       aria-label="{SEAT_NAMES[seat]}, {money(stack)}{state.folded ? ', folded' : ''}"
     >
       <span class="name">{SEAT_NAMES[seat]}<i>{positionName(seat, game.button, game.players)}</i></span>
@@ -189,7 +189,10 @@
     width: 38px;
     translate: -50% 0;
     display: flex;
+    /* a side is always left plus translate, never right: it slides as they grow */
     transition:
+      left var(--dur-base) var(--ease-out),
+      translate var(--dur-base) var(--ease-out),
       width var(--dur-base) var(--ease-out),
       top var(--dur-base) var(--ease-out);
   }
@@ -207,9 +210,15 @@
     width: 64px;
     transition-delay: var(--turn-delay);
     z-index: 3;
+    left: 0;
+    translate: 0 0;
+  }
+  .left .cards.shown {
+    left: 100%;
+    translate: -100% 0;
   }
   .top .cards.shown {
-    top: 33px;
+    top: 34px;
   }
   .shown .card {
     transition-delay: var(--turn-delay);
@@ -258,6 +267,13 @@
     right: auto;
     left: -16px;
   }
+  /* top plates stand side by side: their bets hang under them, clear of each other */
+  .top .chip {
+    bottom: -18px;
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+  }
   /* your bet sits over your plate, clear of your cards */
   .you .chip {
     bottom: auto;
@@ -286,5 +302,23 @@
     padding: 0 7px;
     color: var(--text-dim);
     font-weight: 600;
+  }
+  /* a short screen: the cards stay clear of the plate above, face down or turned over */
+  @media (max-height: 700px) {
+    .cards {
+      top: -8px;
+    }
+    /* and over the outer end of the plate, clear of the bet before it */
+    .left:not(.top) .cards {
+      left: calc(100% - 2px);
+      translate: -100% 0;
+    }
+    .cards.shown {
+      top: -30px;
+      width: 52px;
+    }
+    .shown .card {
+      width: 25px;
+    }
   }
 </style>

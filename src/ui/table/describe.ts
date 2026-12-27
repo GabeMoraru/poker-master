@@ -1,7 +1,7 @@
 /* Moves in the words a player would use at the table. */
 import type {Action} from '../../model/game.ts';
 
-export const money = (amount: number) => `$${Math.round(amount)}`;
+export const money = (amount: number) => `$${Math.round(amount).toLocaleString('en-US')}`;
 export const signedMoney = (amount: number) => (amount < 0 ? '−' : amount > 0 ? '+' : '') + money(Math.abs(amount));
 
 const EARLY = ['UTG', '+1', '+2'];

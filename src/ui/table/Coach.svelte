@@ -90,13 +90,22 @@
             {/if}
           </p>
         {:else if showsPick}
-          <h2 class="title pick" data-pick={advice.best.type} in:chalkIn>{say(advice.best)}</h2>
+          <div class="headline">
+            <h2 class="title pick" data-pick={advice.best.type} in:chalkIn>{say(advice.best)}</h2>
+            <button class="inkButton" id="breakdown" onclick={onbreakdown}>Full breakdown</button>
+          </div>
           <p class="line" in:chalkIn>
             {#if advice.isCloseCall}<b>Close call.</b>{/if}
             <ChalkText text={advice.why} />
           </p>
           {#if !compact && advice.options.length > 1}
-            <OptionBars options={advice.options} {spot} close={closeCall(pot)} costly={costlyFrom(pot)} most={4} />
+            <OptionBars
+              options={advice.options}
+              {spot}
+              close={closeCall(pot)}
+              costly={costlyFrom(pot)}
+              most={advice.exploit ? 2 : 3}
+            />
           {/if}
           {#if advice.exploit}
             <p class="line exploit" in:chalkIn>
@@ -104,9 +113,6 @@
               {#if !compact}<ChalkText text={advice.exploit.text} />{/if}
             </p>
           {/if}
-          <div class="actions">
-            <button class="inkButton" id="breakdown" onclick={onbreakdown}>Full breakdown</button>
-          </div>
         {:else if step}
           <!-- a short screen shows one thing at a time: the answer takes the question's place -->
           {#if !(compact && answerShown)}
@@ -153,11 +159,28 @@
     position: relative;
     /* clear of the printed hairline, 9px in */
     padding: 15px 20px;
+    /* never over your cards: rare long advice scrolls inside the card */
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
   }
   .content {
     display: grid;
     gap: 6px;
     align-content: start;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* room for the marked row and the buttons' press, which reach past the column */
+    margin-inline: -8px;
+    padding-inline: 8px;
+  }
+  /* the way to the breakdown sits beside the move, not under it: the card must stay clear of your cards */
+  .headline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
   }
   .title {
     margin: 0;

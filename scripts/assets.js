@@ -2,13 +2,14 @@
 // script (provenance: the HTML/CSS/SVG below, rendered by Playwright's Chromium); nothing there is hand-drawn.
 // Regenerate after changing the art, the palette or the iPhone list: `npm run assets` (then commit the PNGs).
 // - icon: a printed poker chip in Euchre Master's inks (cream board, brick-red rings, woodtype "A") on walnut
-// - launch screen: walnut paneling with "Poker Master" as a pink-red neon sign on a mustard backing plate
+// - launch screen: the app's own home screen, with only its wood and neon sign showing
 // Fonts come from node_modules/@fontsource via file:// @font-face, so the page is written to a temporary file first.
 import {mkdtemp, readFile, rm, writeFile, mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
+import {serveTestBuild} from '../test/support/app.js';
 
 const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ICONS_DIRECTORY = join(PROJECT_ROOT, 'public/icons');
@@ -22,7 +23,6 @@ const PALETTE = {
   brickRedInk: '#b8352a',
   mustard: '#e2a93b',
   bottleGreen: '#245a44',
-  neonTube: '#ff5a5f',
 };
 
 const FONT_FILES = {
@@ -43,21 +43,21 @@ const ICON_OUTPUTS = [
 /** Launch screens are JPEG: wood grain is noise to PNG (about 2.5 MB a 3x screen), JPEG keeps it near 300 KB, and iOS
     takes any image Safari decodes for apple-touch-startup-image */
 const SPLASH_JPEG_QUALITY = 86;
-/** one launch screen per iPhone screen size in points (portrait); index.html must link each with the same media query */
+/** one launch screen per iPhone screen size in points (portrait), with its status bar's safe area; index.html must link each with the same media query */
 const IPHONE_SCREENS = [
-  {widthPoints: 320, heightPoints: 568, pixelRatio: 2},
-  {widthPoints: 375, heightPoints: 667, pixelRatio: 2},
-  {widthPoints: 375, heightPoints: 812, pixelRatio: 3},
-  {widthPoints: 390, heightPoints: 844, pixelRatio: 3},
-  {widthPoints: 393, heightPoints: 852, pixelRatio: 3},
-  {widthPoints: 402, heightPoints: 874, pixelRatio: 3},
-  {widthPoints: 414, heightPoints: 736, pixelRatio: 3},
-  {widthPoints: 414, heightPoints: 896, pixelRatio: 2},
-  {widthPoints: 414, heightPoints: 896, pixelRatio: 3},
-  {widthPoints: 420, heightPoints: 912, pixelRatio: 3},
-  {widthPoints: 428, heightPoints: 926, pixelRatio: 3},
-  {widthPoints: 430, heightPoints: 932, pixelRatio: 3},
-  {widthPoints: 440, heightPoints: 956, pixelRatio: 3},
+  {widthPoints: 320, heightPoints: 568, pixelRatio: 2, safeAreaTop: 20},
+  {widthPoints: 375, heightPoints: 667, pixelRatio: 2, safeAreaTop: 20},
+  {widthPoints: 375, heightPoints: 812, pixelRatio: 3, safeAreaTop: 47},
+  {widthPoints: 390, heightPoints: 844, pixelRatio: 3, safeAreaTop: 47},
+  {widthPoints: 393, heightPoints: 852, pixelRatio: 3, safeAreaTop: 59},
+  {widthPoints: 402, heightPoints: 874, pixelRatio: 3, safeAreaTop: 62},
+  {widthPoints: 414, heightPoints: 736, pixelRatio: 3, safeAreaTop: 20},
+  {widthPoints: 414, heightPoints: 896, pixelRatio: 2, safeAreaTop: 47},
+  {widthPoints: 414, heightPoints: 896, pixelRatio: 3, safeAreaTop: 47},
+  {widthPoints: 420, heightPoints: 912, pixelRatio: 3, safeAreaTop: 68},
+  {widthPoints: 428, heightPoints: 926, pixelRatio: 3, safeAreaTop: 47},
+  {widthPoints: 430, heightPoints: 932, pixelRatio: 3, safeAreaTop: 59},
+  {widthPoints: 440, heightPoints: 956, pixelRatio: 3, safeAreaTop: 62},
 ];
 const splashFileNameOf = ({widthPoints, heightPoints, pixelRatio}) =>
   `${widthPoints}x${heightPoints}${pixelRatio === 2 ? '@2x' : ''}.jpg`;
@@ -240,63 +240,6 @@ function iconHtml({coasterDiameterFraction}) {
   </svg></div></body></html>`;
 }
 
-/** woodTextureUrl: the paneling rendered once at 1 CSS pixel per pixel (see renderWoodTexture), stretched over the
-    screen */
-function splashHtml({woodTextureUrl}) {
-  return `<!doctype html><html><head><style>
-  ${fontFaceRules()}
-  html,body{margin:0;width:100%;height:100%;background:${PALETTE.walnutDarkest};overflow:hidden}
-  .stage{position:relative;width:100%;height:100%}
-  .wood{position:absolute;inset:0}
-  /* the sign's light falling on the paneling, then the room going dark toward every edge (index.html's first paint) */
-  .signGlowOnWall{position:absolute;inset:0;background:
-    radial-gradient(ellipse 85% 34% at 50% 40%, rgba(255,90,95,.34), rgba(255,90,95,.12) 55%, transparent 80%)}
-  .roomDarkness{position:absolute;inset:0;background:
-    radial-gradient(ellipse 100% 72% at 50% 40%, transparent 40%, rgba(28,18,11,.6) 74%, ${PALETTE.walnutDarkest} 100%),
-    linear-gradient(to bottom, ${PALETTE.walnutDarkest}, transparent 12%, transparent 80%, ${PALETTE.walnutDarkest}),
-    linear-gradient(to right, ${PALETTE.walnutDarkest}, transparent 10%, transparent 90%, ${PALETTE.walnutDarkest})}
-  .sign{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) rotate(-3deg);width:78vw}
-  .backingPlate{position:relative;padding:5vw 4vw 6vw;border-radius:3.2vw;
-    background:
-      radial-gradient(ellipse 80% 70% at 50% 48%, rgba(255,110,100,.42), rgba(255,110,100,.12) 60%, transparent 85%),
-      repeating-linear-gradient(92deg, rgba(0,0,0,.035) 0 .4vw, transparent .4vw 1.1vw),
-      linear-gradient(170deg, #9c6c22, #b8862f 40%, #8a5d1c 100%);
-    box-shadow:0 0 0 .7vw #7c5419, 0 3vw 6vw rgba(0,0,0,.55), inset 0 .4vw .6vw rgba(255,235,190,.35),
-      inset 0 -.6vw 1vw rgba(70,40,10,.4)}
-  .screw{position:absolute;width:2.6vw;height:2.6vw;border-radius:50%;
-    background:radial-gradient(circle at 35% 30%, #f6dca0, #8a6428 70%);box-shadow:0 .3vw .5vw rgba(0,0,0,.5)}
-  .screw::after{content:'';position:absolute;left:15%;right:15%;top:45%;height:10%;background:#5a3e14;transform:rotate(35deg)}
-  .screw.topLeft{left:2vw;top:2vw}.screw.topRight{right:2vw;top:2vw}
-  .screw.bottomLeft{left:2vw;bottom:2vw}.screw.bottomRight{right:2vw;bottom:2vw}
-  .neonWords{position:relative;font-family:'Yellowtail';line-height:.92;text-align:center}
-  .neonWords .word{display:block;position:relative}
-  .neonWords .poker{font-size:25vw;margin-right:6vw}
-  .neonWords .master{font-size:19vw;margin-left:12vw;margin-top:-2vw}
-  /* each word three times: the tube's cast shadow on the plate, the glow, and the lit glass */
-  .tubeShadow{position:absolute;inset:0;color:rgba(60,25,10,.55);transform:translate(.9vw,1.4vw);filter:blur(.5vw)}
-  .tubeLit{position:relative;color:#fff4f1;
-    text-shadow:0 0 .15vw #ffd0cc, 0 0 .5vw ${PALETTE.neonTube}, 0 0 1.2vw ${PALETTE.neonTube}, 0 0 2.6vw ${PALETTE.neonTube},
-      0 0 5vw ${PALETTE.neonTube}, 0 0 9vw rgba(255,90,95,.75), 0 0 16vw rgba(255,90,95,.45);
-  }
-  </style></head><body><div class="stage">
-  <img class="wood" src="${woodTextureUrl}" alt="" style="width:100%;height:100%">
-  <div class="signGlowOnWall"></div>
-  <div class="roomDarkness"></div>
-  <div class="sign"><div class="backingPlate">
-    <span class="screw topLeft"></span><span class="screw topRight"></span>
-    <span class="screw bottomLeft"></span><span class="screw bottomRight"></span>
-    <div class="neonWords">
-      ${['poker', 'master']
-        .map((word) => {
-          const label = word === 'poker' ? 'Poker' : 'Master';
-          return `<span class="word ${word}"><span class="tubeShadow">${label}</span><span class="tubeLit">${label}</span></span>`;
-        })
-        .join('')}
-    </div>
-  </div></div>
-  </div></body></html>`;
-}
-
 /** loads the page from a temporary file (file:// fonts need a file:// page) and fails when a font did not load */
 async function renderPage(page, html, temporaryDirectory) {
   const htmlPath = join(temporaryDirectory, 'render.html');
@@ -327,20 +270,29 @@ async function assertIndexHtmlLinksEverySplash() {
     );
 }
 
-/** The launch screen's wood at one pixel per point, as a file:// URL: stretched over a 3x screen it looks the same for
-    the second it shows, and the soft grain keeps the JPEG small. */
-async function renderWoodTexture({widthPoints, heightPoints}) {
-  const page = await browser.newPage({viewport: {width: widthPoints, height: heightPoints}, deviceScaleFactor: 1});
-  const woodHtml = `<!doctype html><html><body style="margin:0;width:100vw;height:100vh;overflow:hidden">
-    ${walnutWoodSvg({grainRunsVertically: true, plankCount: 5, randomSeed: 23})}</body></html>`;
-  await page.setContent(woodHtml);
-  const texturePath = join(temporaryDirectory, `wood-${widthPoints}x${heightPoints}.png`);
-  await page.screenshot({path: texturePath});
+/** The launch screen is the home screen itself, photographed before its cards and buttons arrive: iOS crossfades one
+    into the other, and any difference in the sign shows as a ghost. */
+async function renderSplash(screen, homeScreenUrl) {
+  const page = await browser.newPage({
+    viewport: {width: screen.widthPoints, height: screen.heightPoints},
+    deviceScaleFactor: screen.pixelRatio,
+    reducedMotion: 'reduce',
+  });
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('Emulation.setSafeAreaInsetsOverride', {insets: {top: screen.safeAreaTop}});
+  await page.goto(homeScreenUrl);
+  await page.addStyleTag({content: '.fan, .doors, .record {visibility: hidden}'});
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: join(SPLASH_DIRECTORY, splashFileNameOf(screen)),
+    type: 'jpeg',
+    quality: SPLASH_JPEG_QUALITY,
+  });
   await page.close();
-  return pathToFileURL(texturePath).href;
 }
 
 const temporaryDirectory = await mkdtemp(join(tmpdir(), 'poker-assets-'));
+const app = await serveTestBuild();
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM});
 try {
   await mkdir(ICONS_DIRECTORY, {recursive: true});
@@ -357,22 +309,12 @@ try {
     console.log(`public/icons/${fileName}`);
   }
   for (const screen of IPHONE_SCREENS) {
-    const woodTextureUrl = await renderWoodTexture(screen);
-    const page = await browser.newPage({
-      viewport: {width: screen.widthPoints, height: screen.heightPoints},
-      deviceScaleFactor: screen.pixelRatio,
-    });
-    await renderPage(page, splashHtml({woodTextureUrl}), temporaryDirectory);
-    await page.screenshot({
-      path: join(SPLASH_DIRECTORY, splashFileNameOf(screen)),
-      type: 'jpeg',
-      quality: SPLASH_JPEG_QUALITY,
-    });
-    await page.close();
+    await renderSplash(screen, app.url);
     console.log(`public/splash/${splashFileNameOf(screen)}`);
   }
   await assertIndexHtmlLinksEverySplash();
 } finally {
   await browser.close();
+  await app.close();
   await rm(temporaryDirectory, {recursive: true, force: true});
 }

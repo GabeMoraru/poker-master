@@ -159,13 +159,12 @@
     box-shadow:
       inset 0 1px 0 rgb(255 220 180 / 0.18),
       0 -14px 40px rgb(0 0 0 / 0.6);
-    padding-bottom: var(--safe-bottom);
   }
   .head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 16px 16px 6px 20px;
+    padding: 16px 16px 2px 20px;
     touch-action: none;
   }
   h2 {
@@ -175,7 +174,10 @@
   }
   .body {
     overflow-y: auto;
-    padding: 6px 20px 22px;
+    /* the content scrolls to the screen's edge, and fades out under the title */
+    padding: 10px 20px calc(var(--safe-bottom) + 22px);
+    -webkit-mask-image: linear-gradient(transparent, #000 10px);
+    mask-image: linear-gradient(transparent, #000 10px);
     overscroll-behavior: contain;
     -webkit-user-select: text;
     user-select: text;
