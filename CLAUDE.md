@@ -20,9 +20,10 @@ In a Playwright test wait with `settle(p)` or for a state, never a fixed time: o
   - `coach.ts` (`advise`) is the way in: preflop from `preflop.ts`, else `ranges.ts` (who holds what), `solver.ts` (CFR for
     this street), `realize.ts` (what equity earns later; from `tools/calibrate-realization.mjs`), then `explain.ts` (words)
     and `reads.ts` (habits). `advice.ts` is the contract with the UI. Deterministic per view.
-  - The page itself never imports `coach.ts` or `bots.ts` (only the worker does): they bring 560 KB of preflop strategy with
+  - The page itself never imports `coach.ts` or `bots.ts` (only the worker does): they bring 720 KB of preflop strategy with
     them. What both need is in `advice.ts` and `characters.ts`.
-  - `bots.ts`: a character (caller, tight, wild, loose, balanced) over the same solver, with fewer iterations.
+  - `bots.ts`: a character (caller, tight, wild, loose, balanced). Before the flop it plays by its cards, like people at a
+    live $1/$2 table; after it, over the same solver with fewer iterations. After a change run `tools/simulate.mjs`.
 - `src/preflop/data.ts` is generated: never edit it by hand; see `tools/preflop-solver/`. It fits this game only (100 big
   blinds, no ante, no rake).
 - `app/`: `tableState` holds the game in progress, `table` the flow of a hand (everything goes through `commit`), `pace` its
@@ -51,7 +52,7 @@ Areas that can change at the same time without meeting, and the check for each w
 | Preflop ranges                | `preflop/`, `tools/preflop-solver/`                                         | `check-preflop.mjs`, `preflop.test.js` |
 | Flow and motion               | `app/table`, `app/pace`, `ui/table/flights.ts`, `ui/motion.ts`, `app/sound` | `motion.js`, `sound.js`                |
 | Table layout                  | `ui/table/layout.ts`, `Table`, `Seats`, `Seat*`, `Board`                    | `mobile.js`                            |
-| Coach card and your moves     | `Coach`, `OptionBars`, `ActionBar`, `app/yourMove`                          | `hands.js`, `mobile.js`                |
+| Coach card and your moves     | `Coach`, `Picture`, `RangeGrid`, `OptionBars`, `ActionBar`, `app/yourMove`  | `hands.js`, `mobile.js`                |
 | Sheets and settings           | `ui/sheets/`, `ui/parts/`, `app/settings`                                   | `sheets.js`, `mobile.js`               |
 
 - Before you work in another thread's area, tell that thread. `model/game.ts`, `model/advice.ts` and `app/tableState` are

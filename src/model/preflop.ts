@@ -2,7 +2,7 @@
    coach's advice in dollars with its hints, the hands each seat can hold, and the reply to a raiser's habits. Pure. */
 import {advisePreflop, preflopRange, type PreflopSpot} from '../preflop/index.ts';
 import {combos, equityAgainst, strategyFor} from '../preflop/strategy.ts';
-import type {Advice, Exploit, HintStep, OptionValue} from './advice.ts';
+import type {Advice, Exploit, HintStep, OptionValue, Picture} from './advice.ts';
 import {idOf, RANKS, type Card} from './cards.ts';
 import {closeCall, potNow, sameAction} from './coach.ts';
 import {dollars, percent} from './explain.ts';
@@ -101,6 +101,18 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
   const {callAmount} = legal;
   const potOdds = callAmount && raiser ? callAmount / (pot + callAmount) : null;
 
+  const win: Picture | null = equity === null ? null : {kind: 'win', equity, needed: potOdds};
+  const raisers: Picture | null = theirs
+    ? {kind: 'range', whose: 'raiser', raise: Array.from(theirs), stay: Array.from(theirs, () => 0), hand: null}
+    : null;
+  const yours = yourRange(spot, legal.callAmount === 0, legal.raise !== null);
+  // your own hand exactly as the options say it
+  const often = (...types: Action['type'][]) =>
+    ranked.reduce((sum, option) => sum + (types.includes(option.action.type) ? option.frequency : 0), 0);
+  yours.raise[hand] = often('raise');
+  yours.stay[hand] = often('call', 'check');
+  const pictures = [{...yours, hand}, win, raisers].filter((p) => p !== null);
+
   const strength = topShare(hand);
   const steps: HintStep[] = [];
   const behind = view.seats.filter(
@@ -111,11 +123,13 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
     steps.push({
       question: raises.length > 1 ? 'How strong is a re-raise like that?' : 'How strong is that raise?',
       answer: `About the best ${percent(width)} of hands${width < 0.12 ? ': {-a tight range-}' : width > 0.35 ? ': {+a loose range+}' : ''}.`,
+      picture: raisers ?? undefined,
     });
     steps.push({
       question: 'How does your hand do against that?',
       answer: `It is in the top ${percent(strength)} of all hands, and wins about ${percent(equity)} against ${solved.rivals > 1 ? `the ${solved.rivals} players in` : 'theirs'}.`,
       cards: view.hole,
+      picture: potOdds === null ? (win ?? undefined) : undefined,
     });
     if (potOdds !== null)
       steps.push({
@@ -123,19 +137,23 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
         answer: `${dollars(callAmount)} to win ${dollars(pot)}: you need ${percent(potOdds)}. ${
           behind > 0
             ? 'Someone behind you can still raise, so you need a bit more.'
-            : 'Acting first after the flop costs you some of it, acting last adds some.'
+            : 'Acting last after the flop helps, acting first hurts.'
         }`,
+        picture: win ?? undefined,
       });
   } else {
-    const opens = share(strategyFor(spot.players, spot.hero, spot.stacks, spot.actions).raise);
+    const opens = share(yours.raise);
     steps.push({
       question: 'Who can still wake up with a hand?',
       answer: `${behind === 1 ? 'One player' : `${behind} players`} still to act. Balanced play raises about the best ${percent(opens)} of hands from this seat.`,
+      // yours is not ringed yet: finding it is the next question
+      picture: yours,
     });
     steps.push({
       question: 'How good is your hand?',
       answer: `In the top ${percent(strength)} of all hands. ${suitedness(view.hole)}`,
       cards: view.hole,
+      picture: {...yours, hand},
     });
   }
   const sizing = solved.details.find((detail) => detail.includes('big blinds') && !detail.includes('costs'));
@@ -149,6 +167,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
       .slice(1)
       .some((o) => o.frequency > 0.05 && o.expectedValue >= best!.expectedValue - closeCall(pot)),
     why: inDollars(solved.reason),
+    pictures,
     details: [`${solved.label}.`, ...solved.details.map(inDollars)],
     steps,
     numbers: {equity, potOdds, foldChance: null, foldsNeeded: null, equityWhenCalled: null},
@@ -156,6 +175,20 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
       raiser && theirs && reads ? exploitRaiser(ranked, hand, theirs, reads[raiser.seat], raiser.seat, pot) : null,
     source: solved.source,
   };
+}
+
+/** how balanced play splits every starting hand here, among the moves this seat has */
+function yourRange(spot: PreflopSpot, free: boolean, canRaise: boolean): Picture & {kind: 'range'} {
+  const play = strategyFor(spot.players, spot.hero, spot.stacks, spot.actions);
+  const raises = canRaise && play.raiseTo > 0;
+  const [raise, stay]: number[][] = [[], []];
+  play.raise.forEach((raised, k) => {
+    const stays = play.passive[k] + (free ? play.fold[k] : 0);
+    const total = (raises ? raised : 0) + stays + (free ? 0 : play.fold[k]);
+    raise.push(raises && total ? raised / total : 0);
+    stay.push(total ? stays / total : 0);
+  });
+  return {kind: 'range', whose: 'you', raise, stay, hand: null};
 }
 
 function suitedness(hole: readonly Card[]): string {
@@ -177,7 +210,7 @@ function suitedness(hole: readonly Card[]): string {
 const FEWEST_HANDS = 15;
 const NOTABLE = 1.5;
 /** how often a balanced player raises before the flop, by table size (measured: tools/simulate.mjs) */
-export const TYPICAL_RAISES: Record<number, number> = {2: 0.55, 6: 0.19, 9: 0.13};
+export const TYPICAL_RAISES: Record<number, number> = {2: 0.5, 6: 0.13, 9: 0.1};
 
 /** the better reply to someone who raises far more, or far less, than balanced play does */
 function exploitRaiser(

@@ -1,7 +1,8 @@
 // Turns solver output into src/preflop/data.ts: groups the solver's decisions under the keys of src/preflop/spot.ts
 // (averaging over details such as which seat called), cleans rounding noise and packs the result.
 //   node tools/preflop-solver/pack.mjs <players>:<file.jsonl>[:<variant>] ...
-// Variant B holds the run where the first raise is large; its keys end in "+". Variant L takes only limped pots.
+// Variants B and S hold the runs where the first raise is larger or smaller than usual; their keys end in "+" and "-".
+// Variant L takes only limped pots.
 import {Buffer} from 'node:buffer';
 import process from 'node:process';
 import {createReadStream, writeFileSync} from 'node:fs';
@@ -37,13 +38,17 @@ for (const arg of process.argv.slice(2)) {
   for await (const line of createInterface({input: createReadStream(file)})) {
     const node = JSON.parse(line);
     const limped = node.h.replace(/^(f,)*/, '').startsWith('c');
-    if ((variant === 'B' && limped) || (variant === 'L' && !limped)) continue;
+    if (((variant === 'B' || variant === 'S') && limped) || (variant === 'L' && !limped)) continue;
     const spot = situation(players, node.who, Array(players).fill(100), parse(node.h, players));
     let key = keyOf(spot);
     if (!key) continue;
     if (variant === 'B') {
       if (!'vts'.includes(key[0]) || spot.sizes[0] < 3.5) continue;
       key += '+';
+    }
+    if (variant === 'S') {
+      if (!'vtscf'.includes(key[0]) || spot.sizes[0] > 3) continue;
+      key += '-';
     }
     // the main run and the limp run both hold no key twice: limps by others than the small blind exist only in the latter
     const n = node.to.length;
@@ -106,10 +111,10 @@ for (let kicker = 3; kicker >= 1; kicker--)
 for (let high = 0; high < 13; high++)
   for (let low = high + 1; low < 13; low++) BETTER.push([high * 13 + low, low * 13 + high]);
 
-// fewer than about 250 samples a hand: the coach calls it an estimate, and leaves it out for large opens, where the
-// well-sampled normal open stretched by pot odds is the better guide
+// fewer than about 250 samples a hand: the coach calls it an estimate, and leaves it out for unusual opens, where
+// the well-sampled normal open stretched by pot odds is the better guide
 const isRare = (g) => g.W < 250 * HANDS;
-const keys = [...groups.keys()].filter((key) => !key.endsWith('+') || !isRare(groups.get(key))).sort();
+const keys = [...groups.keys()].filter((key) => !/[+-]$/.test(key) || !isRare(groups.get(key))).sort();
 const meta = [];
 const freq = new Uint8Array(keys.length * HANDS);
 const values = new Uint8Array(keys.length * HANDS * 2);

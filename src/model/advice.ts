@@ -12,12 +12,37 @@ export interface OptionValue {
   frequency: number;
 }
 
+/** what share of a player's possible hands is what */
+export interface Makeup {
+  strong: number;
+  topPair: number;
+  otherPairs: number;
+  draws: number;
+  air: number;
+}
+
+/** something the coach draws instead of saying it (ui/table/Picture.svelte). Shares are 0..1. */
+export type Picture =
+  /** your chance to win at showdown, against the share a call needs */
+  | {kind: 'win'; equity: number; needed: number | null}
+  /** what happens to the best bet or raise: they fold, or call and you win or lose. Needs `foldsNeeded` as a pure bluff */
+  | {kind: 'bet'; action: Action; allIn: boolean; folds: number; winsCalled: number | null; foldsNeeded: number}
+  /** what they can hold */
+  | {kind: 'hands'; makeup: Makeup}
+  /** cards still to come that complete a draw */
+  | {kind: 'outs'; cards: Card[]}
+  /** the 169 starting hands (row * 13 + column, ranks ace to two, suited above the diagonal), and how often each raises
+      or only calls or checks. `whose`: yours from this seat, or what the raiser can have. `hand`: your own, to ring. */
+  | {kind: 'range'; whose: 'you' | 'raiser'; raise: number[]; stay: number[]; hand: number | null};
+
 export interface HintStep {
   /** a question a good player asks here, ending in "?" */
   question: string;
   answer: string;
   /** cards the step is about, lit while it shows */
   cards?: Card[];
+  /** drawn with the answer */
+  picture?: Picture;
 }
 
 /** the numbers behind the words, for the card's table and the tests; null where they do not apply */
@@ -52,6 +77,8 @@ export interface Advice {
   isCloseCall: boolean;
   /** a short reason for `best`, without naming it */
   why: string;
+  /** the decision in pictures, the one that explains `best` first */
+  pictures: Picture[];
   /** further points, most important first (Optimal mode's "more") */
   details: string[];
   /** Hints mode's walk from what to notice to what to do; the move itself follows the last one */

@@ -20,9 +20,20 @@ const deep = (players) => Array(players).fill(100);
 
 // name: [players, hero, actions, hands that must never be folded outright]
 const LINES = {
-  '6 players, first in under the gun': [6, 0, [], 'AA KK QQ JJ TT 99 AKs AKo AQs AQo AJs KQs'],
-  '6 players, first in on the button': [6, 3, folds(0, 3), '22 A2s A9o KTo QTs 76s'],
-  '9 players, first in under the gun': [9, 0, [], 'AA KK QQ JJ TT AKs AKo AQs AQo'],
+  // the opening raise is 5 big blinds, as in live games: risking that much to win 1.5, balanced play opens fewer hands
+  '6 players, first in under the gun': [6, 0, [], 'AA KK QQ JJ TT AKs AKo AQs AQo AJs KQs'],
+  '6 players, first in on the button': [6, 3, folds(0, 3), '66 A5s ATo KQo QTs T9s'],
+  '9 players, first in under the gun': [9, 0, [], 'AA KK QQ JJ AKs AKo AQs AQo'],
+  'big blind against a button raise to 5': [6, 5, [...folds(0, 3), raise(3, 5), fold(4)], '99 AJs KQs AQo'],
+  'button against a cutoff raise to 5': [6, 3, [...folds(0, 2), raise(2, 5)], 'JJ AQs AKo'],
+  '9 players, big blind against a first-seat raise to 5': [9, 8, [raise(0, 5), ...folds(1, 8)], 'QQ JJ AKs AKo'],
+  'button raised to 22 by the big blind': [6, 3, [...folds(0, 3), raise(3, 5), fold(4), raise(5, 22)], 'KK QQ AKs AKo'],
+  'big blind, a raise to 5 and two callers': [
+    6,
+    5,
+    [fold(0), raise(1, 5), call(2, 5), call(3, 5), fold(4)],
+    'QQ 99 88 AQo KQs AJs',
+  ],
   'big blind against a button raise': [6, 5, [...folds(0, 3), raise(3, 2.5), fold(4)], '22 A2s ATo KTs T9s 76s'],
   'big blind against a first-seat raise': [6, 5, [raise(0, 2.5), ...folds(1, 5)], '66 AJs KQs AQo'],
   'button against a cutoff raise': [6, 3, [...folds(0, 2), raise(2, 2.5)], '99 AJs KQs AQo'],
@@ -111,7 +122,8 @@ for (const [line, [players, hero, actions, keep]] of Object.entries(LINES)) {
     for (const hand of ['AA', '66', 'K9o']) {
       const advice = advisePreflop({players, hero, hand, stacks: deep(players), actions});
       const best = advice.options[advice.best];
-      if (best.type === 'raise' && best.to > 25) report(`raises ${hand} to ${best.to} big blinds`);
+      if (best.type === 'raise' && best.to > Math.max(25, 7 * (actions.findLast((a) => a.type === 'raise')?.to ?? 0)))
+        report(`raises ${hand} to ${best.to} big blinds`);
     }
 }
 

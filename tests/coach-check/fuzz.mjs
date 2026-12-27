@@ -158,8 +158,12 @@ function playHand(seed) {
           }
           if (worst === 0.5 && a.best.type === 'fold') report('folds a hand that cannot lose', '');
         }
-        const same = a.why.match(/you need (\d+)% and win only (\d+)%/);
-        if (same && same[1] === same[2]) report('words: "too expensive" with equal numbers', a.why);
+        // the words stand beside a bar of these two numbers, in whole percents
+        const [win, need] = [eq, potOdds].map((share) => Math.round((share ?? 0) * 100));
+        if (/Too expensive/.test(a.why) && view.board.length && win >= need)
+          report('words: "too expensive" beside a bar that is not', `${a.why} ${win}% for ${need}%`);
+        if (/more often than you need|price looks fine/.test(a.why) && win < need)
+          report('words: a fine price beside a bar that is not', `${a.why} ${win}% for ${need}%`);
         if (view.board.length === 5 && /draws have to pay|protect it|outdraw|catch up|more bets are coming/.test(all))
           report(
             'words: talks about future cards on the river',

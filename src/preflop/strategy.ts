@@ -1,4 +1,5 @@
 /* Looks up the solved play for a preflop situation, and stretches it to raise sizes and lines that were not solved. */
+import {roundToChips} from '../model/chips.ts';
 import {EQUITY, FREQ, META, VALUES} from './data.ts';
 import {keyOf, situation, type PreflopAction, type Situation} from './spot.ts';
 
@@ -64,7 +65,7 @@ export function opponentsIn(s: Situation): number[] {
 
 const everything = new Float32Array(HANDS).fill(1);
 /** 0 for the worst starting hand to 1 for the best, by equity against any hand with credit for suits and connections */
-const strength = (() => {
+export const strength = (() => {
   const score = Array.from({length: HANDS}, (_, k) => {
     const [high, low] = [Math.min(Math.floor(k / 13), k % 13), Math.max(Math.floor(k / 13), k % 13)];
     const suited = k % 13 > Math.floor(k / 13);
@@ -118,7 +119,8 @@ function read(entry: Entry) {
 }
 
 const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(high, x));
-const half = (x: number) => Math.round(x * 2) / 2;
+/** big blinds that make an amount players put out, at two dollars a blind */
+const chips = (x: number, least = 1) => roundToChips(x * 2, Math.ceil(least * 2)) / 2;
 
 /** the solved entries to try for a key, best match first */
 function* candidates(key: string): Generator<string> {
@@ -179,10 +181,11 @@ function estimate(s: Situation, stacks: number[], actions: PreflopAction[]): Str
   // out of position with money behind, a hand wins less than its raw equity
   const realized = s.jam || after < 0.3 ? 1 : s.seat >= s.players - 2 ? 0.8 : 0.9;
   // a normal-sized raise early on; once two raises are in, the stacks are committed
-  const normal = [3 + s.limpers.length + (s.seat >= s.players - 2 ? 1 : 0), s.bet * (4 + s.callers.length)][
-    s.raisers.length
-  ];
-  const raiseTo = !canRaise ? 0 : !normal || normal > 0.4 * stacks[s.seat] ? stacks[s.seat] : half(normal);
+  const normal = [
+    (s.players > 2 ? 5 : 3) + s.limpers.length + (s.seat >= s.players - 2 ? 1 : 0),
+    s.bet * (4 + s.callers.length),
+  ][s.raisers.length];
+  const raiseTo = !canRaise ? 0 : !normal || normal > 0.4 * stacks[s.seat] ? stacks[s.seat] : chips(normal);
   const raiseCost = raiseTo - mine;
   for (let k = 0; k < HANDS; k++) {
     const equity = equityAgainstAll(k, ranges);
@@ -218,28 +221,31 @@ export function strategyFor(players: number, seat: number, stacks: number[], act
 function compute(players: number, seat: number, stacks: number[], actions: PreflopAction[]): Strategy {
   const s = situation(players, seat, stacks, actions);
   const key = keyOf(s);
-  const found = key ? [...candidates(key)].find((k) => table.has(k)) : undefined;
+  // after a small open some lines exist that a normal one never reaches: its 4-bet is already all in
+  const small = s.sizes[0] < 4 ? '-' : '';
+  const found = key ? [...candidates(key)].find((k) => table.has(k) || table.has(k + small)) : undefined;
   // an all-in is a different question from a normal raise: it is solved only as a fourth or fifth bet
   if (!found || (s.jam && !/^H?[Fp]/.test(found))) return estimate(s, stacks, actions);
-  let entry = table.get(found)!;
+  const foundKey = table.has(found) ? found : found + small;
+  let entry = table.get(foundKey)!;
   let solved = read(entry);
   let source: Source = entry.rare ? 'estimated' : found === key ? 'solved' : 'adjusted';
   const {bet, pot} = s;
-  const big = table.get(`${found}+`);
-  if (big && s.sizes[0] > entry0(found, entry)) {
-    // two solved opening sizes: interpolate between them, and stretch the larger one beyond that
-    const small = entry0(found, entry);
-    const large = entry0(`${found}+`, big);
-    const share = clamp((s.sizes[0] - small) / (large - small), 0, 1);
-    solved = blend(solved, read(big), share);
+  const usual = openOf(foundKey, entry);
+  const otherKey = found + (s.sizes[0] < usual ? '-' : '+');
+  const other = table.get(otherKey);
+  if (other && otherKey !== foundKey) {
+    // two solved opening sizes: interpolate between them, and stretch the nearer one beyond that
+    const share = clamp((s.sizes[0] - usual) / (openOf(otherKey, other) - usual), 0, 1);
+    solved = blend(solved, read(other), share);
     entry = {
       row: 0,
       rare: entry.rare,
-      bet: mix(entry.bet, big.bet, share),
-      pot: mix(entry.pot, big.pot, share),
-      to: mix(entry.to, big.to, share),
+      bet: mix(entry.bet, other.bet, share),
+      pot: mix(entry.pot, other.pot, share),
+      to: mix(entry.to, other.to, share),
     };
-    if (source === 'solved' && share < 1) source = 'adjusted';
+    if (source === 'solved' && share > 0 && share < 1) source = 'adjusted';
   }
   if (Math.abs(bet - entry.bet) / entry.bet >= 0.08 && source === 'solved') source = 'adjusted';
   // facing an all-in the solved price is exact, so only the pot differs
@@ -260,7 +266,7 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
   if (!s.raisers.length && s.limpers.length) to += s.limpers.length - Number(found.at(-1));
   const lastRaise = bet - (s.sizes.at(-2) ?? 1);
   const stack = stacks[seat];
-  to = half(Math.max(to, bet + Math.max(1, lastRaise)));
+  to = chips(to, bet + Math.max(1, lastRaise));
   if (to > 0.4 * stack) to = stack;
   if (entry.to === 0 || s.jam || bet >= stack) to = 0;
   if (stacks.some((x, i) => s.live[i] && Math.abs(x - 100) > 15)) source = 'estimated';
@@ -281,11 +287,11 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
 const SUITED_OR_PAIR = (k: number) => k % 13 >= Math.floor(k / 13);
 const mix = (a: number, b: number, share: number) => a * (1 - share) + b * share;
 /** the first raise an entry was solved for: the bet itself, or for later raises the size of its run */
-function entry0(key: string, entry: Entry): number {
+function openOf(key: string, entry: Entry): number {
   if (/^H?v/.test(key)) return entry.bet;
-  return key.endsWith('+') ? BIG_OPEN : key.startsWith('t7') ? 3 : 2.5;
+  if (key.startsWith('H')) return key.endsWith('+') ? 4.5 : 2.5;
+  return !key.endsWith('-') ? 5 : /^[tf]7/.test(key) ? 3 : 2.5;
 }
-const BIG_OPEN = 4.5;
 
 /** the chance that a seat plays each hand class the way it has so far, never all zero */
 export function rangeOf(players: number, stacks: number[], actions: PreflopAction[], seat: number): Float32Array {

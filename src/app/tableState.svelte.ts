@@ -78,6 +78,12 @@ function restore() {
   const saved = loadSaved<SavedTable>(STORAGE_KEYS.game);
   if (!saved?.game?.seats || saved.reads?.length !== saved.game.players || !saved.characters) return;
   Object.assign(table, saved);
+  // a game saved before these were counted lacks them
+  table.reads = saved.reads.map((read) => ({
+    ...read,
+    facedBetInCrowd: read.facedBetInCrowd ?? 0,
+    couldBetInCrowd: read.couldBetInCrowd ?? 0,
+  }));
   table.tabShown = !!saved.game.result;
   if (saved.game.result) Object.assign(table, {pot: 'paid', handsTurned: saved.game.players});
 }

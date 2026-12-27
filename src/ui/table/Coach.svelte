@@ -1,6 +1,6 @@
 <!-- The coach's menu card between the felt and your moves.
      Hints: one leading question at a time; you reveal its answer, then the next, until the last is answered by the pick.
-     Optimal: the move as a brick headline, why, and every option with how often balanced play picks it and what it costs
+     Optimal: the move as a brick headline, a picture of why (Picture.svelte), a line of words, and every option with how often balanced play picks it and what it costs
      against the pick, colored by that cost. Under either, a play that punishes this opponent's habits, and the way to the
      full breakdown. Also asks "Sure?" about a costly move. -->
 <script lang="ts">
@@ -13,7 +13,9 @@
   import {chalkIn, popIn, rise, slideOnResize} from '../motion.ts';
   import ChalkText from './ChalkText.svelte';
   import {describeAction, type Spot} from './describe.ts';
+  import MoveSwatch from './MoveSwatch.svelte';
   import OptionBars from './OptionBars.svelte';
+  import Picture from './Picture.svelte';
 
   let {
     advice,
@@ -60,6 +62,10 @@
   /** the move itself: Optimal, and where the hints end */
   const showsPick = $derived(mode === 'optimal' || stepsShown > (advice?.steps.length ?? 0));
   $effect(() => onhighlight(mode === 'hints' && answerShown ? (step?.cards ?? []) : []));
+  /** the picture that explains the pick; the chart of hands stands beside the rest, the others over it */
+  const picture = $derived(advice?.pictures[0]);
+  const chart = $derived(picture?.kind === 'range');
+  const MOVE_NAME = {check: 'Check', call: 'Call', raise: 'Raise'} as const;
   const say = (action: Action) => describeAction(action, spot);
   /** what the card is showing: a change of subject wipes it and writes the new one */
   const branch = $derived(nudge ? 'nudge' : judging ? 'judging' : (advice ?? (failed ? 'failed' : 'thinking')));
@@ -94,18 +100,44 @@
             <h2 class="title pick" data-pick={advice.best.type} in:chalkIn>{say(advice.best)}</h2>
             <button class="inkButton" id="breakdown" onclick={onbreakdown}>Full breakdown</button>
           </div>
-          <p class="line" in:chalkIn>
-            {#if advice.isCloseCall}<b>Close call.</b>{/if}
-            <ChalkText text={advice.why} />
-          </p>
-          {#if !compact && advice.options.length > 1}
-            <OptionBars
-              options={advice.options}
-              {spot}
-              close={closeCall(pot)}
-              costly={costlyFrom(pot)}
-              most={advice.exploit ? 2 : 3}
-            />
+          {#snippet why()}
+            <p class="line" in:chalkIn>
+              {#if advice.isCloseCall}<b>Close call.</b>{/if}
+              <ChalkText text={advice.why} />
+            </p>
+          {/snippet}
+          {#snippet bars()}
+            {#if !compact && advice.options.length > 1}
+              <OptionBars
+                options={advice.options}
+                {spot}
+                close={closeCall(pot)}
+                costly={costlyFrom(pot)}
+                most={advice.exploit ? 2 : 3}
+                chartKey={chart}
+              />
+            {/if}
+          {/snippet}
+          {#if chart && picture}
+            <div class="beside" in:chalkIn>
+              <Picture {picture} />
+              {#if compact}
+                <div>
+                  {@render why()}
+                  <!-- the options are the chart's key; here they are in the breakdown only -->
+                  <p class="line chartKey">
+                    {#each new Set(advice.options.map((option) => option.action.type)) as move (move)}
+                      {#if move !== 'fold'}<span><MoveSwatch {move} /> {MOVE_NAME[move]}</span>{/if}
+                    {/each}
+                  </p>
+                </div>
+              {:else}{@render bars()}{/if}
+            </div>
+            {#if !compact}{@render why()}{/if}
+          {:else}
+            {#if picture}<Picture {picture} />{/if}
+            {@render why()}
+            {@render bars()}
           {/if}
           {#if advice.exploit}
             <p class="line exploit" in:chalkIn>
@@ -121,7 +153,13 @@
             {/key}
           {/if}
           {#if answerShown}
-            <p class="line" in:chalkIn><ChalkText text={step.answer} /></p>
+            <div class={['answer', {beside: step.picture?.kind === 'range'}]} in:chalkIn>
+              {#if step.picture?.kind === 'range'}<Picture picture={step.picture} />{/if}
+              <p class="line"><ChalkText text={step.answer} /></p>
+              {#if step.picture && step.picture.kind !== 'range'}
+                <Picture picture={step.picture} most={compact ? 3 : undefined} />
+              {/if}
+            </div>
           {/if}
           <div class="actions">
             <!-- how far through the questions you are: a pip per question, inked as you reach it -->
@@ -198,6 +236,29 @@
     font: 500 17px/1.28 var(--font-ui);
     color: var(--ink-black);
     text-wrap: pretty;
+  }
+  .answer {
+    display: grid;
+    gap: 6px;
+  }
+  .compact .answer {
+    gap: 3px;
+  }
+  /* the chart of hands at the left, words or options at its right */
+  .beside {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    gap: 14px;
+    align-items: center;
+  }
+  .compact .beside {
+    grid-template-columns: 70px 1fr;
+    gap: 12px;
+  }
+  .line.chartKey {
+    display: flex;
+    gap: 14px;
+    font-size: 14px;
   }
   .thinking {
     text-align: center;

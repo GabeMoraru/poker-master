@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import {advise, sameAction, valueOf} from '../src/model/coach.ts';
 import {botAction, castCharacters} from '../src/model/bots.ts';
 import {idOf} from '../src/model/cards.ts';
+import {nextChips, roundToChips} from '../src/model/chips.ts';
 import {describeScore, evaluate} from '../src/model/evaluate.ts';
 import {
   applyAction,
@@ -129,6 +130,24 @@ test('advice is legal, ranked and whole on every street, at each table size', ()
         assert.ok(advice.why && advice.steps.length >= 2, 'words for it');
         for (const text of [advice.why, ...advice.details, ...advice.steps.map((step) => step.answer)])
           assert.doesNotMatch(text, /NaN|undefined|null|Infinity/, text);
+        const drawn = [...advice.pictures, ...advice.steps.flatMap((step) => step.picture ?? [])];
+        for (const picture of drawn) {
+          const shares = {
+            win: () => [picture.equity, picture.needed ?? 0],
+            bet: () => [picture.folds, picture.winsCalled ?? 0, picture.foldsNeeded],
+            hands: () => [Object.values(picture.makeup).reduce((sum, share) => sum + share)],
+            outs: () => (picture.cards.some((card) => [...view.hole, ...view.board].includes(card)) ? [NaN] : []),
+            range: () => picture.raise.map((raise, k) => raise + picture.stay[k]),
+          }[picture.kind]();
+          assert.ok(
+            shares.every((share) => share >= 0 && share <= 1 + 1e-6),
+            `${picture.kind}: ${shares}`,
+          );
+        }
+        // the first picture is of the pick
+        const [first] = advice.pictures;
+        assert.equal(first.kind, view.street === 'preflop' ? 'range' : advice.best.type === 'raise' ? 'bet' : 'win');
+        if (first.kind === 'bet') assert.ok(sameAction(first.action, advice.best));
         assert.equal(valueOf(advice, advice.best), advice.options[0].expectedValue);
       }
       game = applyAction(game, anyMove(game, random));
@@ -233,4 +252,67 @@ test('the move that ends a street can be shown before it is swept away', () => {
   );
   assert.equal(lastMoveOfStreet(dealHand({players: 2, button: 1}), before), null, 'the street goes on');
   assert.equal(lastMoveOfStreet(before, applyAction(before, {type: 'fold'})), null, 'a fold puts nothing out');
+});
+
+test('raises are amounts players put out, as at a casino table', () => {
+  assert.deepEqual(
+    [4.4, 13, 17, 32, 104, 512].map((x) => roundToChips(x)),
+    [4, 12, 15, 30, 100, 510],
+  );
+  assert.equal(roundToChips(17, 16), 20, 'never under the smallest legal raise');
+  assert.equal(roundToChips(5, 201), 210);
+  assert.deepEqual([nextChips(12, 1), nextChips(17, -1), nextChips(17, 1), nextChips(200, 1)], [15, 15, 20, 210]);
+  const openings = (players, character, difficulty) =>
+    Array.from({length: 60}, (_, seed) => {
+      const game = dealHand({players, button: 0, randomState: seed});
+      const action = botAction(viewFor(game, game.turn), character, difficulty, seed);
+      return action.type === 'raise' ? [action.to] : [];
+    }).flat();
+  assert.deepEqual([...new Set(openings(6, 'balanced', 'hard'))], [10]);
+  assert.deepEqual([...new Set(openings(2, 'balanced', 'hard'))], [5]);
+  assert.deepEqual([...new Set(openings(6, 'wild', 'medium'))].sort(), [10, 15]);
+});
+
+test('before the flop a table plays like a live $1/$2 one: many limps and calls, few raises', () => {
+  const done = {};
+  let [flops, sawFlop, chances] = [0, 0, 0];
+  for (let deal = 0; deal < 1500; deal++) {
+    const characters = castCharacters(9, 'medium', deal);
+    let game = newGame(9, deal);
+    const [played, raised] = [new Set(), new Set()];
+    while (!game.result && game.street === 'preflop') {
+      const {turn} = game;
+      const action = botAction(viewFor(game, turn), characters[turn], 'medium', game.randomState);
+      if (action.type === 'call' || action.type === 'raise') played.add(turn);
+      if (action.type === 'raise') raised.add(turn);
+      game = applyAction(game, action);
+    }
+    characters.forEach((who, seat) => {
+      const sum = (done[who] ??= {seats: 0, plays: 0, raises: 0});
+      sum.seats++;
+      sum.plays += played.has(seat);
+      sum.raises += raised.has(seat);
+    });
+    chances += 9;
+    const left = game.seats.filter((seat) => !seat.folded).length;
+    if (left > 1) [flops, sawFlop] = [flops + 1, sawFlop + left];
+  }
+  const rate = (who, what) => done[who][what] / done[who].seats;
+  const total = (what) => Object.values(done).reduce((sum, d) => sum + d[what], 0) / chances;
+  const within = (value, low, high, of) => assert.ok(value > low && value < high, `${of}: ${value.toFixed(3)}`);
+  within(total('plays'), 0.3, 0.42, 'hands played');
+  within(total('raises'), 0.05, 0.1, 'hands raised');
+  within(sawFlop / flops, 3, 4.5, 'players on the flop');
+  within(rate('tight', 'plays'), 0.08, 0.2, 'a tight player');
+  within(rate('caller', 'raises'), 0.01, 0.05, 'raises of a caller');
+  assert.ok(rate('caller', 'plays') > 2.5 * rate('tight', 'plays'));
+  assert.ok(rate('wild', 'raises') > 2 * rate('loose', 'raises'));
+});
+
+test('nobody folds aces before the flop', () => {
+  for (const who of ['caller', 'tight', 'wild', 'loose']) {
+    let game = dealHand({players: 6, button: 0, holes: {4: ['AS', 'AH']}});
+    game = applyAction(game, {type: 'raise', to: 200});
+    assert.equal(botAction(viewFor(game, 4), who, 'medium', 1).type, 'call', who);
+  }
 });
