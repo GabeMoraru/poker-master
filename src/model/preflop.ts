@@ -172,7 +172,7 @@ function suitedness(hole: readonly Card[]): string {
 const FEWEST_HANDS = 15;
 const NOTABLE = 1.5;
 /** how often a balanced player raises before the flop, by table size (measured: tools/simulate.mjs) */
-export const TYPICAL_RAISES: Record<number, number> = {2: 0.55, 6: 0.22, 9: 0.16};
+export const TYPICAL_RAISES: Record<number, number> = {2: 0.55, 6: 0.19, 9: 0.13};
 
 /** the better reply to someone who raises far more, or far less, than balanced play does */
 function exploitRaiser(
