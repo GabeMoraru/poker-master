@@ -32,8 +32,8 @@
   );
   const DIFFICULTY_LABEL = {easy: 'Easy', medium: 'Medium', hard: 'Hard'} as const;
   const DIFFICULTY_NOTE = {
-    easy: 'Big leaks: someone calls everything, someone folds everything. Find out who.',
-    medium: 'Smaller leaks, still worth spotting.',
+    easy: 'Most play far too many hands and call too much. Find out who.',
+    medium: 'A real $1/$2 table: many limps and calls, few raises, one or two who know better.',
     hard: 'Play like the coach, with nothing to exploit.',
   } as const;
   const PLAYERS_NOTE: Record<number, string> = {

@@ -65,7 +65,7 @@ export function opponentsIn(s: Situation): number[] {
 
 const everything = new Float32Array(HANDS).fill(1);
 /** 0 for the worst starting hand to 1 for the best, by equity against any hand with credit for suits and connections */
-const strength = (() => {
+export const strength = (() => {
   const score = Array.from({length: HANDS}, (_, k) => {
     const [high, low] = [Math.min(Math.floor(k / 13), k % 13), Math.max(Math.floor(k / 13), k % 13)];
     const suited = k % 13 > Math.floor(k / 13);

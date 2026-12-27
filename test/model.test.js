@@ -272,3 +272,47 @@ test('raises are amounts players put out, as at a casino table', () => {
   assert.deepEqual([...new Set(openings(2, 'balanced', 'hard'))], [5]);
   assert.deepEqual([...new Set(openings(6, 'wild', 'medium'))].sort(), [10, 15]);
 });
+
+test('before the flop a table plays like a live $1/$2 one: many limps and calls, few raises', () => {
+  const done = {};
+  let [flops, sawFlop, chances] = [0, 0, 0];
+  for (let deal = 0; deal < 1500; deal++) {
+    const characters = castCharacters(9, 'medium', deal);
+    let game = newGame(9, deal);
+    const [played, raised] = [new Set(), new Set()];
+    while (!game.result && game.street === 'preflop') {
+      const {turn} = game;
+      const action = botAction(viewFor(game, turn), characters[turn], 'medium', game.randomState);
+      if (action.type === 'call' || action.type === 'raise') played.add(turn);
+      if (action.type === 'raise') raised.add(turn);
+      game = applyAction(game, action);
+    }
+    characters.forEach((who, seat) => {
+      const sum = (done[who] ??= {seats: 0, plays: 0, raises: 0});
+      sum.seats++;
+      sum.plays += played.has(seat);
+      sum.raises += raised.has(seat);
+    });
+    chances += 9;
+    const left = game.seats.filter((seat) => !seat.folded).length;
+    if (left > 1) [flops, sawFlop] = [flops + 1, sawFlop + left];
+  }
+  const rate = (who, what) => done[who][what] / done[who].seats;
+  const total = (what) => Object.values(done).reduce((sum, d) => sum + d[what], 0) / chances;
+  const within = (value, low, high, of) => assert.ok(value > low && value < high, `${of}: ${value.toFixed(3)}`);
+  within(total('plays'), 0.3, 0.42, 'hands played');
+  within(total('raises'), 0.05, 0.1, 'hands raised');
+  within(sawFlop / flops, 3, 4.5, 'players on the flop');
+  within(rate('tight', 'plays'), 0.08, 0.2, 'a tight player');
+  within(rate('caller', 'raises'), 0.01, 0.05, 'raises of a caller');
+  assert.ok(rate('caller', 'plays') > 2.5 * rate('tight', 'plays'));
+  assert.ok(rate('wild', 'raises') > 2 * rate('loose', 'raises'));
+});
+
+test('nobody folds aces before the flop', () => {
+  for (const who of ['caller', 'tight', 'wild', 'loose']) {
+    let game = dealHand({players: 6, button: 0, holes: {4: ['AS', 'AH']}});
+    game = applyAction(game, {type: 'raise', to: 200});
+    assert.equal(botAction(viewFor(game, 4), who, 'medium', 1).type, 'call', who);
+  }
+});

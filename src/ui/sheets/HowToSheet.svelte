@@ -46,8 +46,9 @@
   <section>
     <h3>The opponents</h3>
     <p>
-      On Easy and Medium each has a habit, new every game. Tap a player for the coach's notes; once a habit shows, the
-      coach points out the play that punishes it. On Hard they play like the coach.
+      On Easy and Medium they play like a real $1/$2 table: many calls, few raises. Most have a habit, new every game.
+      Tap a player for the coach's notes; once a habit shows, the coach points out the play that punishes it. On Hard
+      they play like the coach.
     </p>
   </section>
 
