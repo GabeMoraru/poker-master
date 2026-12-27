@@ -83,7 +83,22 @@ for (let seed = first; seed < first + hands; seed++) {
             'the pick is worth less than another option',
             a.options.map((o) => `${o.action.type}${o.action.to ?? ''} $${o.expectedValue.toFixed(1)}`).join(', '),
           );
-        if (a.best.type === 'fold' && eq !== null && potOdds !== null && eq > potOdds + 0.2)
+        // before the flop, `numbers.equity` is against the raiser alone, so it says little once others are in too
+        const against = view.seats.filter(
+          (s, i) => i !== seat && !s.folded && view.log.some((move) => move.seat === i),
+        ).length;
+        if (state.street === 'preflop' && potOdds !== null && against > 1 && /would win about/.test(all))
+          report(
+            'words: win chance ignores the callers',
+            a.details.find((line) => /would win about/.test(line)),
+          );
+        if (
+          a.best.type === 'fold' &&
+          eq !== null &&
+          potOdds !== null &&
+          eq > potOdds + 0.2 &&
+          (state.street !== 'preflop' || against < 2)
+        )
           report(
             'folds with far more equity than the price needs',
             `${(eq * 100).toFixed(0)}% for ${(potOdds * 100).toFixed(0)}%, ${a.why}`,
