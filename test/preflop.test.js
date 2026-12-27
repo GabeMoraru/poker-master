@@ -67,6 +67,12 @@ test('aces and kings never fold, and aces raise unless trapping a re-raise', () 
   }
 });
 
+test('good suited hands and pairs call a raise that several players have called', () => {
+  const crowd = [{seat: 0, type: 'raise', to: 2.5}, ...[1, 2, 3, 4].map((seat) => ({seat, type: 'call', to: 2.5}))];
+  for (const hand of ['KQs', 'JTs', '88', '22']) assert.notEqual(best(spot(6, 5, hand, crowd)).type, 'fold', hand);
+  assert.equal(best(spot(6, 5, '72o', crowd)).type, 'fold');
+});
+
 test('trash folds to an all-in, and any two cards check for free', () => {
   assert.equal(best(spot(6, 1, '72o', [{seat: 0, type: 'raise', to: 100}])).type, 'fold');
   const limped = [...folds(4), {seat: 4, type: 'call', to: 1}];
