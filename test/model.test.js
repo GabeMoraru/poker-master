@@ -168,7 +168,10 @@ test('the move that ends a street can be shown before it is swept away', () => {
 });
 
 test('raises are amounts players put out, as at a casino table', () => {
-  assert.deepEqual([4.4, 13, 17, 32, 104, 500].map((x) => roundToChips(x)), [4, 12, 15, 30, 100, 200]);
+  assert.deepEqual(
+    [4.4, 13, 17, 32, 104, 500].map((x) => roundToChips(x)),
+    [4, 12, 15, 30, 100, 200],
+  );
   assert.equal(roundToChips(17, 16), 20, 'never under the smallest legal raise');
   assert.equal(roundToChips(300, 201), 201);
   assert.deepEqual([nextChips(12, 1), nextChips(17, -1), nextChips(17, 1), nextChips(200, 1)], [15, 15, 20, 200]);
