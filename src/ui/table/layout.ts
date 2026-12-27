@@ -54,7 +54,7 @@ export function tableGeometry(
 ): TableGeometry {
   const top = safeTop + HEADER_PX;
   const barTop = height - Math.max(safeBottom, 10) - BAR_PX;
-  const coachRoom = coachShown ? clamp(128, (barTop - top) * 0.4, 260) : 0;
+  const coachRoom = coachShown ? clamp(134, (barTop - top) * 0.42, 260) : 0;
   const tableBottom = barTop - coachRoom - 8;
   const tableHeight = tableBottom - top;
 
@@ -86,11 +86,12 @@ export function tableGeometry(
     });
   }
 
-  // nine players leave the board the width between the side plates and their bets
-  const boardRoom = players > 6 ? width - 2 * (plateWidth + 6) - 40 : width * 0.72;
+  // nine players leave the board the width between the side plates and their bets; so does a short screen
+  const small = tableHeight < 300;
+  const boardRoom = players > 6 || (small && players > 2) ? width - 2 * (plateWidth + 6) - 40 : width * 0.72;
   const boardWidth = Math.round(clamp(24, Math.min((boardRoom - 16) / 5, tableHeight * 0.135), 58));
   const boardHeight = boardWidth * 1.4;
-  const boardY = cy + 10;
+  const boardY = cy + (!small ? 10 : players > 6 ? 0 : 6);
   return {
     width,
     height,

@@ -6,7 +6,7 @@
   import type {GameState, Street} from '../../model/game.ts';
   import {pulse, popIn} from '../motion.ts';
   import {chipsToPot, dealtFrom, tossed} from './flights.ts';
-  import {money} from './describe.ts';
+  import {money, positionName} from './describe.ts';
   import {PLATE_HEIGHT_PX, type TableGeometry} from './layout.ts';
   import TurnedCard from './TurnedCard.svelte';
 
@@ -64,7 +64,7 @@
       onclick={onseat}
       aria-label="{SEAT_NAMES[seat]}, {money(state.stack)}{state.folded ? ', folded' : ''}"
     >
-      <span class="name">{SEAT_NAMES[seat]}</span>
+      <span class="name">{SEAT_NAMES[seat]}<i>{positionName(seat, game.button, game.players)}</i></span>
       <span class="stack" {@attach pulse(state.stack)}>{state.stack ? money(state.stack) : 'All in'}</span>
     </button>
     {#if game.button === seat}<span class="dealer" aria-label="dealer button" in:popIn>D</span>{/if}
@@ -91,7 +91,7 @@
     position: absolute;
     inset: 0;
     border: 0;
-    padding: 0 8px;
+    padding: 0 7px;
     border-radius: 9px;
     display: grid;
     align-content: center;
@@ -114,10 +114,20 @@
   .left .plate {
     text-align: right;
   }
+  .name,
+  .stack {
+    white-space: nowrap;
+  }
   .name {
     font: 600 13px/1.1 var(--font-ui);
     letter-spacing: 0.03em;
     color: var(--text-dim);
+  }
+  .name i {
+    margin-left: 4px;
+    font-style: normal;
+    font-size: 11px;
+    color: var(--mustard);
   }
   .stack {
     font: 700 15px/1.1 var(--font-ui);
@@ -174,8 +184,8 @@
   }
   .dealer {
     position: absolute;
-    top: -9px;
-    right: -7px;
+    top: -3px;
+    right: -10px;
     width: 19px;
     height: 19px;
     border-radius: 50%;
@@ -190,7 +200,7 @@
   }
   .left .dealer {
     right: auto;
-    left: -7px;
+    left: -10px;
   }
   .chip {
     position: absolute;
