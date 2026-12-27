@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {advisePreflop, handIndex, preflopRange} from '../src/preflop/index.ts';
+import {combos, strategyFor} from '../src/preflop/strategy.ts';
+
+const RANKS = 'AKQJT98765432';
+const HAND = Array.from({length: 169}, (_, k) => {
+  const [r, c] = [Math.floor(k / 13), k % 13];
+  return r === c ? RANKS[r] + RANKS[r] : c > r ? `${RANKS[r]}${RANKS[c]}s` : `${RANKS[c]}${RANKS[r]}o`;
+});
+const full = (n) => Array(n).fill(100);
+const folds = (n) => Array.from({length: n}, (_, seat) => ({seat, type: 'fold', to: 0}));
+const spot = (players, hero, hand, actions) => ({players, hero, hand, stacks: full(players), actions});
+const best = (s) => {
+  const advice = advisePreflop(s);
+  return advice.options[advice.best];
+};
+/** share of all hands, 0..1 */
+const share = (weights) => weights.reduce((sum, w, k) => sum + w * combos(k), 0) / 1326;
+
+test('hand classes map to the 13x13 grid and back', () => {
+  HAND.forEach((hand, k) => assert.equal(handIndex(hand), k));
+  assert.throws(() => handIndex('AK'));
+  assert.throws(() => handIndex('77s'));
+});
+
+test('the first raise widens seat by seat, and a 6-seat table is a 9-seat table after three folds', () => {
+  const widths = Array.from({length: 7}, (_, seat) => share(strategyFor(9, seat, full(9), folds(seat)).raise));
+  for (let i = 1; i < 7; i++) assert.ok(widths[i] > widths[i - 1], `seat ${i}: ${widths}`);
+  assert.ok(widths[0] > 0.07 && widths[0] < 0.14, `first of nine opens ${widths[0]}`);
+  assert.ok(widths[6] > 0.38 && widths[6] < 0.52, `button opens ${widths[6]}`);
+  assert.deepEqual(strategyFor(6, 0, full(6), []).raise, strategyFor(9, 3, full(9), folds(3)).raise);
+  assert.ok(share(strategyFor(2, 0, full(2), []).raise) > 0.75);
+});
+
+test('the big blind defends more hands against later seats and smaller raises', () => {
+  const defends = (opener, to) =>
+    1 -
+    share(
+      strategyFor(6, 5, full(6), [
+        ...folds(opener),
+        {seat: opener, type: 'raise', to},
+        ...[1, 2, 3, 4].filter((s) => s > opener).map((seat) => ({seat, type: 'fold', to: 0})),
+      ]).fold,
+    );
+  const bySeat = [0, 1, 2, 3].map((opener) => defends(opener, 2.5));
+  for (let i = 1; i < 4; i++) assert.ok(bySeat[i] > bySeat[i - 1], `${bySeat}`);
+  const bySize = [2, 2.5, 3, 4, 6, 10].map((to) => defends(3, to));
+  for (let i = 1; i < 6; i++) assert.ok(bySize[i] < bySize[i - 1], `${bySize}`);
+});
+
+test('aces and kings never fold, and aces raise unless trapping a re-raise', () => {
+  const lines = [
+    [],
+    [{seat: 0, type: 'raise', to: 2.5}],
+    [{seat: 0, type: 'call', to: 1}],
+    [
+      {seat: 0, type: 'raise', to: 2.5},
+      {seat: 1, type: 'raise', to: 7.5},
+    ],
+    [{seat: 0, type: 'raise', to: 100}],
+  ];
+  for (const actions of lines) {
+    const hero = actions.length;
+    for (const hand of ['AA', 'KK']) assert.notEqual(best(spot(6, hero, hand, actions)).type, 'fold');
+    if (actions.length < 2 && actions[0]?.to !== 100) assert.equal(best(spot(6, hero, 'AA', actions)).type, 'raise');
+  }
+});
+
+test('trash folds to an all-in, and any two cards check for free', () => {
+  assert.equal(best(spot(6, 1, '72o', [{seat: 0, type: 'raise', to: 100}])).type, 'fold');
+  const limped = [...folds(4), {seat: 4, type: 'call', to: 1}];
+  const advice = advisePreflop(spot(6, 5, '72o', limped));
+  assert.ok(advice.options.every((option) => option.type !== 'fold'));
+});
+
+/** plays a random legal line and checks every decision on the way */
+function randomLine(random, players) {
+  const actions = [];
+  const bets = full(players).fill(0);
+  bets[players - 2] = 0.5;
+  bets[players - 1] = 1;
+  const live = bets.map(() => true);
+  const acted = bets.map(() => false);
+  let [bet, step, seat] = [1, 1, 0];
+  for (let guard = 0; guard < 40; guard++) {
+    const open = live[seat] && bets[seat] < 100 && (!acted[seat] || bets[seat] < bet);
+    if (live.filter(Boolean).length < 2) return;
+    if (open) {
+      const s = {...spot(players, seat, HAND[Math.floor(random() * 169)], [...actions])};
+      const advice = advisePreflop(s);
+      const where = JSON.stringify(s);
+      const total = advice.options.reduce((sum, option) => sum + option.freq, 0);
+      assert.ok(Math.abs(total - 1) < 1e-4, `frequencies add to ${total}: ${where}`);
+      assert.ok(
+        advice.options.some((option) => option.type === (bets[seat] >= bet ? 'check' : 'call')),
+        where,
+      );
+      for (const option of advice.options) {
+        assert.ok(Number.isFinite(option.ev) && option.freq >= 0, where);
+        assert.equal(option.to * 2, Math.round(option.to * 2), `${option.to} is off the chip grid: ${where}`);
+        if (option.type === 'raise')
+          assert.ok(
+            option.to === 100 || (option.to >= bet + step && option.to < 100),
+            `raise to ${option.to}: ${where}`,
+          );
+      }
+      assert.ok(
+        advice.options[advice.best].ev >= Math.max(...advice.options.map((option) => option.ev)) - 1e-6 ||
+          advice.options[advice.best].freq > 0.3,
+        where,
+      );
+      for (const text of [advice.label, advice.reason, ...advice.details]) {
+        assert.ok(text.length <= 125, `${text.length} characters: ${text}`);
+        assert.ok(!/undefined|NaN/.test(text), text);
+      }
+      for (let other = 0; other < players; other++) {
+        const range = preflopRange(s, other);
+        assert.ok(range.length === 169 && Math.max(...range) > 0.99 && range.every((x) => x >= 0 && x <= 1), where);
+      }
+      const roll = random();
+      acted[seat] = true;
+      if (roll < 0.35 && bets[seat] < bet) {
+        live[seat] = false;
+        actions.push({seat, type: 'fold', to: bets[seat]});
+      } else if (roll < 0.75 || bet >= 100) {
+        actions.push({seat, type: bets[seat] < bet ? 'call' : 'check', to: bet});
+        bets[seat] = bet;
+      } else {
+        const to = random() < 0.1 ? 100 : Math.min(100, bet + step + Math.floor(random() * 4 * bet) / 2);
+        step = Math.max(step, to - bet);
+        bet = to;
+        bets[seat] = to;
+        actions.push({seat, type: 'raise', to});
+      }
+    }
+    seat = (seat + 1) % players;
+  }
+}
+
+test('every legal line, however odd, gets legal sizes, sane numbers and a usable range', () => {
+  let state = 7;
+  const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  for (let i = 0; i < 150; i++) randomLine(random, [2, 6, 9][i % 3]);
+});
