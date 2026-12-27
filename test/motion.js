@@ -90,12 +90,15 @@ try {
     T.table.game.result = {pots: [], net: Array(6).fill(0), showdown: false};
     const from = dealer.getBoundingClientRect();
     T.continueAfterHand();
-    await new Promise(requestAnimationFrame);
-    await new Promise((resolve) => setTimeout(resolve, 340));
-    const mid = dealer.getBoundingClientRect();
+    const along = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    // the first frame it has moved in, however late a busy machine draws it
+    let mid = from;
+    for (let frame = 0; frame < 300 && along(from, mid) < 1; frame++) {
+      await new Promise(requestAnimationFrame);
+      mid = dealer.getBoundingClientRect();
+    }
     await Promise.all(dealer.getAnimations().map((a) => a.finished));
     const to = dealer.getBoundingClientRect();
-    const along = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     return {same: dealer.isConnected, fromMid: along(from, mid), midTo: along(mid, to), whole: along(from, to)};
   });
   assert.ok(

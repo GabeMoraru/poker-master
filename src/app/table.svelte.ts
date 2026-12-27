@@ -50,7 +50,7 @@ export const BEAT_MS = {
   /** the pot on its way to the winner */
   pay: 520,
   /** the winner lit up, before the tab */
-  paid: 350,
+  paid: 500,
 } as const;
 /** how a street's cards go out: the flop's one after another; with everyone all in, the hands turned over first and then
     each street in its own time */

@@ -128,11 +128,13 @@
     display: grid;
     align-content: center;
     text-align: left;
-    background: linear-gradient(rgb(46 29 17 / 0.97), rgb(25 15 9 / 0.97));
+    /* one shade over a flat color, so a win can fade in and out */
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.46)) rgb(46 29 17 / 0.97);
     box-shadow:
       inset 0 0 0 1.5px rgb(226 169 59 / 0.28),
       0 5px 10px -4px rgb(0 0 0 / 0.85);
     transition:
+      background-color var(--dur-base) var(--ease-out),
       box-shadow var(--dur-base) var(--ease-out),
       opacity var(--dur-base) var(--ease-out),
       scale var(--dur-fast) var(--ease-out);
@@ -171,7 +173,7 @@
       0 0 16px rgb(255 196 74 / 0.55);
   }
   .winner .plate {
-    background: linear-gradient(#2e7258, var(--bottle-deep));
+    background-color: #2e7258;
     box-shadow:
       inset 0 0 0 2px var(--mustard),
       0 0 18px rgb(226 169 59 / 0.5);
@@ -184,6 +186,7 @@
   }
   .cards {
     position: absolute;
+    z-index: 0;
     left: 50%;
     top: -15px;
     width: 38px;
@@ -194,7 +197,8 @@
       left var(--dur-base) var(--ease-out),
       translate var(--dur-base) var(--ease-out),
       width var(--dur-base) var(--ease-out),
-      top var(--dur-base) var(--ease-out);
+      top var(--dur-base) var(--ease-out),
+      z-index 0s;
   }
   .card {
     width: 23px;
