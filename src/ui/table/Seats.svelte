@@ -113,6 +113,7 @@
     position: absolute;
     translate: -50% -50%;
     z-index: 20;
+    transition: top var(--dur-slow) var(--ease-out);
   }
   /* your bet leaves over your cards */
   .you {
@@ -245,8 +246,8 @@
     box-shadow:
       inset 0 0 0 1.5px var(--brick),
       0 2px 4px rgb(0 0 0 / 0.6);
-    /* it moves on once the old cards are out of its way */
-    transition: translate var(--dur-slow) var(--ease-out) 240ms;
+    /* the seats' own timing, so it stays with its plate when the whole table moves */
+    transition: translate var(--dur-slow) var(--ease-out);
   }
   .chip {
     position: absolute;

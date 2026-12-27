@@ -56,6 +56,8 @@ function layoutProblems() {
     if (pot && meet(chip, pot)) out.push(`bet ${i} meets the pot`);
     chips.slice(i + 1).forEach((other, j) => meet(chip, other) && out.push(`bets ${i} and ${i + j + 1} meet`));
   });
+  const tab = box('#barTab');
+  if (tab && tab.top < box('#hole').bottom - 2) out.push('the tab covers your cards');
   const [coach, hole, header] = [box('.coach'), box('#hole'), box('.header')];
   if (coach && hole && coach.top < hole.bottom - 2)
     out.push(`the coach covers your cards by ${hole.bottom - coach.top}`);
@@ -98,6 +100,19 @@ try {
         }, players);
         await p.waitForFunction(() => T.coach.advice, null, {timeout: 20000});
         await look(`${players} players, a bet everyone called`);
+        // the hand ends with the coach off, and many moves on the tab
+        await p.evaluate(() => {
+          T.leaveTable();
+          T.settings.learning = 'off';
+          let game = JSON.parse(JSON.stringify(T.table.game));
+          while (!game.result) game = T.applyAction(game, {type: 'call'});
+          const move = {yours: {type: 'call'}, coach: {type: 'fold'}, cost: 3, good: false, facingBet: true, most: 200};
+          T.table.moves = ['preflop', 'flop', 'turn', 'river', 'river'].map((street) => ({street, ...move}));
+          T.table.game = game;
+          T.openTable();
+        });
+        await p.locator('#barTab').waitFor();
+        await look(`${players} players, the tab`);
         for (const learning of ['off', 'hints', 'optimal']) {
           // to the first decision with a board, nobody folding before it
           await p.evaluate(
