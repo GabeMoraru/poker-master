@@ -90,6 +90,11 @@ for (const spot of SPOTS.filter((s) => s.id.includes(only))) {
     problems.push(`best is $${(top - chosen.expectedValue).toFixed(2)} worse than another option`);
   const fold = options.find((o) => o.action.type === 'fold');
   if (fold && !near(fold.expectedValue, 0, 1e-6)) problems.push('folding is not worth 0');
+  for (const o of options)
+    if (chosen && o.frequency > 0.15 && chosen.expectedValue - o.expectedValue > Math.max(2, 0.08 * pot))
+      problems.push(
+        `plays ${describe(o.action)} ${Math.round(o.frequency * 100)}% of the time, though it costs $${(chosen.expectedValue - o.expectedValue).toFixed(1)}`,
+      );
   if (table.toCall && numbers.potOdds !== null && !near(numbers.potOdds, table.price, 0.006))
     problems.push(`pot odds ${numbers.potOdds.toFixed(3)}, should be ${table.price.toFixed(3)}`);
   if (!table.toCall && numbers.potOdds) problems.push('pot odds given with nothing to call');
