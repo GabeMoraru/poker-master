@@ -1,7 +1,9 @@
 <!-- Your moves: fold, check or call, and bet or raise, under a row that sets the bet's size (common sizes, and − and +
-     by one big blind). In Optimal mode the size starts at the coach's and its move is ringed in neon mustard. Once you
-     have folded, the bar offers to skip to the end of the hand; while every hand lies open after it, to continue. -->
+     to the next amount players put out: chips.ts). In Optimal mode the size starts at the coach's and its move is ringed in
+     neon mustard. Once you have folded, the bar offers to skip to the end of the hand; while every hand lies open after
+     it, to continue. -->
 <script lang="ts">
+  import {nextChips, roundToChips} from '../../model/chips.ts';
   import {BIG_BLIND, type Action, type LegalActions, type Street} from '../../model/game.ts';
   import {popIn, popOut, pulse, rise} from '../motion.ts';
   import {describeAction, money} from './describe.ts';
@@ -9,6 +11,7 @@
 
   let {
     legal,
+    players,
     street,
     pot,
     toMatch,
@@ -20,10 +23,11 @@
   }: {
     /** null when it is not your turn */
     legal: LegalActions | null;
+    players: number;
     street: Street;
     pot: number;
     toMatch: number;
-    /** players who only called the big blind: an opening raise adds a blind for each */
+    /** players who only called the big blind: an opening raise grows by a blind for each */
     limpers: number;
     recommended: Action | null;
     onact: (action: Action) => void;
@@ -35,22 +39,23 @@
 
   const raise = $derived(legal?.raise ?? null);
   const facingBet = $derived(toMatch > 0);
-  const clampTo = (to: number) => Math.min(raise!.max, Math.max(raise!.min, Math.round(to)));
+  const clampTo = (to: number) => Math.min(raise!.max, Math.max(raise!.min, to));
+  const chipsTo = (to: number) => clampTo(roundToChips(to, raise!.min));
 
+  const opening = $derived(street === 'preflop' && toMatch === BIG_BLIND);
   const sizes = $derived.by((): {label: string; to: number}[] => {
     if (!raise) return [];
-    const opening = street === 'preflop' && toMatch === BIG_BLIND;
     const listed = opening
-      ? [2.5, 3, 4].map((blinds) => {
-          const to = clampTo((blinds + limpers) * BIG_BLIND);
+      ? (players === 2 ? [2.5, 3, 4] : [5, 6, 7.5]).map((blinds) => {
+          const to = chipsTo((blinds + limpers) * BIG_BLIND);
           return {label: money(to), to};
         })
       : facingBet
-        ? [2.5, 3, 4].map((times) => ({label: `${times}×`, to: clampTo(times * toMatch)}))
+        ? [2.5, 3, 4].map((times) => ({label: `${times}×`, to: chipsTo(times * toMatch)}))
         : [
-            {label: '⅓', to: clampTo(pot / 3)},
-            {label: '⅔', to: clampTo((pot * 2) / 3)},
-            {label: 'Pot', to: clampTo(pot)},
+            {label: '⅓', to: chipsTo(pot / 3)},
+            {label: '⅔', to: chipsTo((pot * 2) / 3)},
+            {label: 'Pot', to: chipsTo(pot)},
           ];
     const short = listed.filter(({to}, i) => to < raise.max && listed.findIndex((size) => size.to === to) === i);
     return [...short, {label: 'All in', to: raise.max}];
@@ -66,9 +71,9 @@
     if (!raise) return 0;
     if (chosen !== null) return chosen;
     if (recommended?.type === 'raise') return clampTo(recommended.to);
-    return sizes[Math.min(1, sizes.length - 1)].to;
+    return sizes[Math.min(opening ? 0 : 1, sizes.length - 1)].to;
   });
-  const nudgeBy = (blinds: number) => (chosen = clampTo(amount + blinds * BIG_BLIND));
+  const nudge = (direction: 1 | -1) => (chosen = clampTo(nextChips(amount, direction)));
   const isPick = (type: Action['type']) => recommended?.type === type;
 </script>
 
@@ -81,7 +86,7 @@
           id="sizeDown"
           aria-label="Smaller"
           disabled={amount <= raise.min}
-          onclick={() => nudgeBy(-1)}
+          onclick={() => nudge(-1)}
         >
           −
         </button>
@@ -90,7 +95,7 @@
             {size.label}
           </button>
         {/each}
-        <button class="step" id="sizeUp" aria-label="Bigger" disabled={amount >= raise.max} onclick={() => nudgeBy(1)}>
+        <button class="step" id="sizeUp" aria-label="Bigger" disabled={amount >= raise.max} onclick={() => nudge(1)}>
           +
         </button>
       </div>

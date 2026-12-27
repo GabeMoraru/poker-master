@@ -186,8 +186,9 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
     if (pick.allIn && rank > 0)
       details.push(`A smaller raise would commit too much of your stack to fold later, so move all-in.`);
     else if (rank === 0 && !s.limpers.length)
-      details.push(`${size(pick.to)} big blinds risks little and still pressures the blinds.`);
-    else if (rank === 0) details.push(`${size(pick.to)} big blinds: a normal raise plus one more for each limper.`);
+      details.push(`${size(pick.to)} big blinds is a normal opening raise: enough to thin the field.`);
+    else if (rank === 0)
+      details.push(`${size(pick.to)} big blinds: a normal raise plus a little more for each limper.`);
     else
       details.push(
         `Make it ${size(pick.to)} big blinds, ${last ? 'about three times the raise because you act last after the flop' : 'bigger than usual because you act first after the flop'}.`.replace(

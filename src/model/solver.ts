@@ -4,6 +4,7 @@
    Hands that play the same are solved as one class: a suit too rare on the board for a flush is no suit at all, so
    A♠K♥ and A♣K♦ are one hand on most turns. A card of such a suit is a "slot" shared by the suits' live cards, and
    what one hand blocks of another is worked out from the slots' shares. */
+import {roundToChips} from './chips.ts';
 import {evaluate} from './evaluate.ts';
 import {realizedShare} from './realize.ts';
 
@@ -336,7 +337,8 @@ export class Solver {
       const base = pot + 2 * current;
       const least = Math.min(current + lastRaise, stack);
       const add = (to: number) =>
-        sizes.add(to >= COMMITTED_SHARE * stack ? stack : Math.min(stack, Math.max(least, Math.round(to))));
+        sizes.add(to >= COMMITTED_SHARE * stack ? stack : Math.min(stack, Math.max(least, to)));
+      const addShare = (to: number) => add(roundToChips(to, least));
       const most = ahead
         ? MOST_RAISES_AHEAD
         : streetName === 'turn' && historyIndex > history.length
@@ -344,8 +346,8 @@ export class Solver {
           : MOST_RAISES;
       if (raises < most) {
         if (facing > 0) {
-          for (const fraction of asked ? ASKED_RAISE_FRACTIONS : [RAISE_FRACTION]) add(current + fraction * base);
-        } else for (const fraction of BET_FRACTIONS[streetName][asked ? 'asked' : 'other']) add(fraction * base);
+          for (const fraction of asked ? ASKED_RAISE_FRACTIONS : [RAISE_FRACTION]) addShare(current + fraction * base);
+        } else for (const fraction of BET_FRACTIONS[streetName][asked ? 'asked' : 'other']) addShare(fraction * base);
       }
       if (
         stack - current <= (asked ? ALL_IN_POTS : ALL_IN_POTS / 2) * base ||
