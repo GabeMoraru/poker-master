@@ -86,7 +86,7 @@ export function explainPostflop(situation: Situation): Words {
   /** above 0: your possible hands suit this board better than theirs */
   const edge = average(situation.own) - average(situation.theirs);
 
-  const why = whyBest(situation, best, facing, they, theirs);
+  const why = whyBest(situation, best, they, theirs);
   const details: string[] = [];
   if (best.action.type === 'raise') details.push(whySize(situation, best, theirs, edge));
   const difference = nextBest(options);
@@ -150,7 +150,7 @@ export function explainPostflop(situation: Situation): Words {
   return {why, details, steps};
 }
 
-function whyBest(s: Situation, best: OptionValue, facing: boolean, they: string, theirs: Makeup): string {
+function whyBest(s: Situation, best: OptionValue, they: string, theirs: Makeup): string {
   const {numbers, holding} = s;
   const equity = numbers.equity ?? 0;
   const drawing = holding.outs >= 4 && holding.draws.length > 0;
@@ -165,6 +165,8 @@ function whyBest(s: Situation, best: OptionValue, facing: boolean, they: string,
       if (folds >= needed && called < 0.35)
         return `{+Bluff+}: ${percent(folds)} fold, and it only takes ${percent(needed)} to profit.`;
       if (s.view.street === 'river') return `{+Bluff+}: this hand rarely wins by checking, and ${percent(folds)} fold.`;
+      if (equity < 0.4)
+        return `{+Bluff+}: ${percent(folds)} fold now, and more give up when you bet again on later cards.`;
       return `{+Bet to protect it+}: ${percent(folds)} fold hands that could still outdraw you.`;
     }
     case 'call': {
@@ -186,7 +188,9 @@ function whyBest(s: Situation, best: OptionValue, facing: boolean, they: string,
       if (equity >= 0.7 && theirs.strong + theirs.topPair < 0.35)
         return `{+Let them catch up+}: few hands can call now, and checking invites a bluff.`;
       if (equity >= 0.45)
-        return `{+Good enough to win, not to bet+}: against the hands that call you win only ${percent(bet.equityWhenCalled ?? 0)}.`;
+        return (bet.equityWhenCalled ?? 0) >= 0.5
+          ? '{+Good enough to win, not to bet+}: a bet folds out the hands you beat and gets raised by the ones you do not.'
+          : `{+Good enough to win, not to bet+}: against the hands that call you win only ${percent(bet.equityWhenCalled ?? 0)}.`;
       if (drawing && s.view.street !== 'river')
         return `{+Take the free card+}: ${holding.outs} outs, and no bet to pay for them.`;
       if (bet.foldChance < bet.foldsNeeded)
@@ -194,7 +198,6 @@ function whyBest(s: Situation, best: OptionValue, facing: boolean, they: string,
       return `Better hands to bluff with exist; this one keeps ${percent(equity)} by checking.`;
     }
   }
-  return facing ? '' : '';
 }
 
 function whySize(s: Situation, best: OptionValue, theirs: Makeup, edge: number): string {

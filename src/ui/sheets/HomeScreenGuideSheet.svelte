@@ -24,7 +24,7 @@
   // the press: after the dot's travel (.touch, 0.48 s); it waits for the dot if the aim ran late
   const PRESS_AT_MS = 1100;
   const ICON = './icons/icon-180.png';
-  const APP_NAME = 'Euchre';
+  const APP_NAME = 'Poker';
   const HOST = location.host;
   const PATH = {
     menu: 'M4 7h16M4 12h16M4 17h16',
@@ -161,12 +161,12 @@
 <ol class="visuallyHidden">
   {#each SCENES.slice(0, TAPS) as scene (scene.say)}<li>{scene.say}</li>{/each}
 </ol>
-<section class={['clip', !playing && 'paused']} aria-label="How to add Euchre Master to your Home Screen">
+<section class={['clip', !playing && 'paused']} aria-label="How to add Poker Master to your Home Screen">
   <div class="stage">
     <div class="phone" aria-hidden="true">
       <div class="screen" data-step={step} bind:this={screen}>
         <div class="page">
-          <b class="neonWord">Euchre</b>
+          <b class="neonWord">Poker</b>
           <div class="miniFan">
             {#each {length: 4}, i (i)}<i style:--i={i - 1.5}></i>{/each}
           </div>
@@ -194,7 +194,7 @@
 
         <div class="share">
           <div class="shareHead">
-            <img src={ICON} alt="" /><span><b>Euchre Master</b>{HOST}</span>
+            <img src={ICON} alt="" /><span><b>Poker Master</b>{HOST}</span>
           </div>
           <div class="row">
             {#each ['M', 'D', 'Q', 'A'] as who (who)}<span><i class="person">{who}</i></span>{/each}

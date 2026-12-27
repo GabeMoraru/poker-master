@@ -5,7 +5,7 @@
   <rect x="5" y="5" width="90" height="130" rx="5" class="rule" />
   <rect x="9" y="9" width="82" height="122" rx="3" class="rule thin" />
   <ellipse cx="50" cy="70" rx="25" ry="17" fill="var(--card-stock)" class="rule" />
-  <text x="50" y="78" text-anchor="middle" class="mark">Em</text>
+  <text x="50" y="78" text-anchor="middle" class="mark">Pm</text>
 </svg>
 
 <style>

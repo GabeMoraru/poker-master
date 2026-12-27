@@ -1,7 +1,7 @@
 {
-  "name": "Euchre Master",
-  "short_name": "Euchre",
-  "description": "Learn euchre against fair bots, with a coach at your elbow.",
+  "name": "Poker Master",
+  "short_name": "Poker",
+  "description": "Learn no-limit hold'em against fair bots, with a coach at your elbow.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

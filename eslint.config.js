@@ -51,7 +51,14 @@ export default ts.config(
   {files: ['src/model/**'], rules: {'svelte/prefer-svelte-reactivity': 'off'}},
   // tests and scripts run in Node; the callbacks tests pass to page.evaluate run in the browser
   {
-    files: ['test/**/*.js', 'scripts/**/*.js', '.claude/hooks/**/*.mjs', '*.config.*'],
+    files: [
+      'test/**/*.js',
+      'scripts/**/*.js',
+      'tools/**/*.mjs',
+      'tests/**/*.{js,mjs}',
+      '.claude/hooks/**/*.mjs',
+      '*.config.*',
+    ],
     languageOptions: {globals: {...globals.node, ...globals.browser, T: 'readonly'}},
   },
 );

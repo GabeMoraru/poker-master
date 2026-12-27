@@ -10,7 +10,7 @@
      dropped, unless the cached page still uses them
    - everything else here (icons, launch screens, manifest): the cached copy at once, refreshed in the background */
 // one cache per app: every GitHub Pages project of the account shares this origin's Cache Storage
-const CACHE_NAME = 'euchre-master';
+const CACHE_NAME = 'poker-master';
 // one copy per URL: a server's Vary (Origin, Accept-Encoding) would make module and font requests miss
 const MATCH_IGNORING_VARY = {ignoreVary: true};
 const UNUSED_ASSET_KEEP_MS = 30 * 864e5,

@@ -10,7 +10,7 @@
    public/sw.js lets the check (cache: 'no-store') through to the network. Every URL is relative: the app may run
    under a sub-path. */
 
-const RELOADED_AT_SESSION_KEY = 'euchreMasterReloadedForNewBuildAt';
+const RELOADED_AT_SESSION_KEY = 'pokerMasterReloadedForNewBuildAt';
 /** a second reload this soon after the last one would loop: the failure is not a deploy */
 const RELOAD_LOOP_GUARD_MS = 30_000;
 

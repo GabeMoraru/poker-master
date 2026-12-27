@@ -26,6 +26,8 @@ export const closeCall = (pot: number) => Math.max(CLOSE_CALL_DOLLARS, CLOSE_CAL
 export interface AdviseOptions {
   /** solver passes, fewer for a quick bot (default: the solver's own) */
   iterations?: number;
+  /** a bet or raise of your own to weigh too (its total on this street) */
+  alsoTo?: number;
 }
 
 export function advise(view: PlayerView, reads?: Reads, options: AdviseOptions = {}): Advice {
@@ -50,10 +52,10 @@ function renameSuits(view: PlayerView): {renamed: PlayerView; restore: (card: Ca
     const at = x.findIndex((v, i) => v !== y[i]);
     return at < 0 ? 0 : y[at] - x[at];
   });
-  const rename = (card: Card) => `${rankOf(card)}${SUITS[order.indexOf(suitOf(card))]}` as Card;
+  const rename = (card: Card): Card => `${rankOf(card)}${SUITS[order.indexOf(suitOf(card))]}`;
   return {
     renamed: {...view, hole: high(view.hole.map(rename)), board: [...high(flop.map(rename)), ...later.map(rename)]},
-    restore: (card) => `${rankOf(card)}${order[SUITS.indexOf(suitOf(card))]}` as Card,
+    restore: (card): Card => `${rankOf(card)}${order[SUITS.indexOf(suitOf(card))]}`,
   };
 }
 
@@ -124,7 +126,7 @@ function advisePostflop(view: PlayerView, reads: Reads | undefined, options: Adv
   const {spec, player, opponent, own} = setUp(view, options.iterations);
   const hole = view.hole.map(idOf);
   const {board} = spec;
-  const solver = new Solver(spec);
+  const solver = new Solver({...spec, alsoTo: options.alsoTo});
   const decision = solver.decide();
   const values = optionsFrom(view, solver, decision, player, hole);
   const pot = potNow(view);
@@ -265,7 +267,7 @@ function weighBet(
   return {
     foldChance: total ? folded / total : 0,
     foldsNeeded: risk / (risk + winnablePot(view)),
-    equityWhenCalled: equityAgainst(hole, spec.board as number[], calling),
+    equityWhenCalled: equityAgainst(hole, spec.board, calling),
   };
 }
 
@@ -301,7 +303,9 @@ export function valueOf(advice: Advice, action: Action): number | null {
   if (!sizes.length) return null;
   const above = sizes.findIndex((size) => size.to > action.to);
   if (above === 0) return sizes[0].value;
-  if (above < 0) return sizes.at(-1)!.value;
+  // shortcut: past the biggest size weighed, each extra dollar is taken to cost 5 cents; after the flop the app asks for
+  // the real value instead (AdviseOptions.alsoTo), so this only judges oversized raises before it
+  if (above < 0) return sizes.at(-1)!.value - 0.05 * (action.to - sizes.at(-1)!.to);
   const [low, high] = [sizes[above - 1], sizes[above]];
   return low.value + ((high.value - low.value) * (action.to - low.to)) / (high.to - low.to);
 }

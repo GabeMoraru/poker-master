@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-expressions -- prettier turns this file's short loop bodies into sequences */
 // Measures how much of the pot a hand really wins from the turn on, by its equity on the flop, its position and the
 // money behind: solves turns after sampled flops and prints the table src/model/realize.ts holds.
 // node tools/calibrate-realization.mjs <part>/<parts> > part.json, then ... merge part*.json
