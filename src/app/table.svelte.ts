@@ -9,7 +9,7 @@ import {viewFor} from '../model/view.ts';
 import {screenChangeMs} from '../lib/motion.ts';
 import {save, STORAGE_KEYS} from '../lib/storage.ts';
 import {coach, consultCoach} from './coach.svelte.ts';
-import {BEAT_MS, boardDelay, pace, SKIP_SCALE, sweepDelay} from './pace.svelte.ts';
+import {BEAT_MS, boardDelay, pace, SKIP_SCALE, sweepDelay, thinkMs} from './pace.svelte.ts';
 import {settings} from './settings.svelte.ts';
 import {recordHand} from './stats.svelte.ts';
 import {HUMAN, table, tableSnapshot, youAreIn} from './tableState.svelte.ts';
@@ -88,7 +88,7 @@ function schedule() {
   if (game.result) return settleHand(game);
   if (game.turn === HUMAN) return consultCoach(game);
   const settling = Math.max(0, (cardsSettleAt - performance.now()) / pace.scale);
-  const think = youAreIn() ? BEAT_MS.bot : BEAT_MS.botAfterYouFold;
+  const asked = performance.now();
   const seat = game.turn!;
   const move = askBot(
     viewFor($state.snapshot(game) as GameState, seat),
@@ -100,7 +100,12 @@ function schedule() {
     console.error('A bot could not decide', error);
     return game.toMatch > game.seats[seat].bet ? {type: 'fold'} : {type: 'check'};
   });
-  wait(settling + think, () => void move.then((action) => table.game === game && playBotMove(game, action)));
+  void move.then((action) => {
+    if (table.game !== game || table.screen !== 'table') return;
+    const waited = (performance.now() - asked) / pace.scale;
+    const think = settling + thinkMs(game, action, youAreIn());
+    wait(Math.max(0, think - waited), () => table.game === game && playBotMove(game, action));
+  });
 }
 /** the end of a hand, a beat at a time: at a showdown each player shows or mucks in turn, the pot goes to its winners,
     then the tab comes up (or waits while you look at every hand) */

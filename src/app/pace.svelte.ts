@@ -1,12 +1,14 @@
 /* The table's pace: how long each automatic beat takes, and when cards and chips set off. */
+import {potSize, type Action, type GameState} from '../model/game.ts';
 import {table} from './tableState.svelte.ts';
 
 /** Milliseconds for each automatic beat at normal pace. Tests shrink them through `pace.scale` (window.T.pace). */
 export const BEAT_MS = {
-  /** a bot's move, from the one before it */
-  bot: 620,
-  /** ...once you are out of the hand */
-  botAfterYouFold: 260,
+  /** an opponent's move, from the one before it: a check or a fold nobody has to think about */
+  bot: 480,
+  /** ...more to put chips out, and up to this much more over a bet the size of the pot */
+  botPutsChipsOut: 220,
+  botWeighsBet: 1300,
   /** the cards flying out at the start of a hand */
   deal: 1300,
   /** the bets on their way into the pot, before anything else moves */
@@ -32,6 +34,20 @@ export const BEAT_MS = {
     its own time */
 export const BURN_MS = 200;
 const RUNOUT_STREET_MS = 1050;
+/** the opponents' beats left once you are out of the hand */
+const OUT_OF_HAND_SCALE = 0.45;
+/** how long an opponent takes over a move, as people do: by what everyone can see, so it gives no hand away */
+export function thinkMs(game: GameState, action: Action, youAreIn: boolean): number {
+  const seat = game.seats[game.turn!];
+  const toCall = Math.min(game.toMatch - seat.bet, seat.stack);
+  // before the flop poor cards go straight in, and a limp needs no thought (the big blind counts as a raise)
+  const easy = game.street === 'preflop' && (action.type === 'fold' || game.raises < 2);
+  const weighs = easy ? 0 : Math.min(1, toCall / (potSize(game) - toCall));
+  const ms = BEAT_MS.bot + (action.type === 'raise' ? BEAT_MS.botPutsChipsOut : 0) + weighs * BEAT_MS.botWeighsBet;
+  // some moves come quicker than others, and the same one always the same
+  const mood = 0.75 + (((game.randomState >>> 3) + 37 * game.log.length) % 100) / 160;
+  return ms * mood * (youAreIn ? 1 : OUT_OF_HAND_SCALE);
+}
 /** beats left once you ask to skip to the end of a hand you folded */
 export const SKIP_SCALE = 0.08;
 export const pace = $state({scale: 1});
