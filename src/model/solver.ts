@@ -128,12 +128,44 @@ const MOST_RAISES_OFF_PATH = 2;
 const COMMITTED_SHARE = 0.67;
 /** all in is weighed as a bet of its own up to this many pots */
 const ALL_IN_POTS = 2.2;
-const RUNOUTS_PER_FLOP = 96;
+const RUNOUTS_PER_FLOP = 144;
 /** ...and with very wide ranges, where each hand meets many others anyway, or for a rough solve (a bot's) */
-const FEWER_RUNOUTS = 56;
+const FEWER_RUNOUTS = 80;
 const WIDE_PAIRS = 250_000;
 const ROUGH_ITERATIONS = 60;
 
+/** how much each trait of a runout counts when picking an even sample: its two cards, its suits, its ranks */
+const TRAIT_WEIGHTS = [1, 1, 4, 0.1];
+/** a sample of turn and river cards that has each card, each pair of suits and each pair of ranks about as often as all
+    of them do, or some draws would come in too often. Always the same for a board. */
+function evenRunouts(all: number[][], count: number): number[][] {
+  const traits = all.map(([a, b]) => {
+    // b is the higher card, so its rank is never the lower
+    const suits = [a & 3, b & 3].sort((x, y) => x - y);
+    return [a, b, 52 + 4 * suits[0] + suits[1], 68 + 13 * (a >> 2) + (b >> 2)];
+  });
+  const share = new Float64Array(68 + 13 * 13);
+  for (const runout of traits) for (const trait of runout) share[trait] += 1 / all.length;
+  const seen = new Float64Array(share.length);
+  const picked = new Set<number>();
+  while (picked.size < count) {
+    let best = -1;
+    let least = Infinity;
+    // a stride prime to their number, so that equals are not taken in card order
+    for (let k = 0, at = 7; k < all.length; k++, at = (at + 379) % all.length) {
+      if (picked.has(at)) continue;
+      let excess = 0;
+      for (let i = 0; i < 4; i++) {
+        const trait = traits[at][i];
+        excess += TRAIT_WEIGHTS[i] * (seen[trait] / share[trait] - picked.size);
+      }
+      if (excess < least - 1e-9) [least, best] = [excess, at];
+    }
+    picked.add(best);
+    for (const trait of traits[best]) seen[trait]++;
+  }
+  return [...picked].map((at) => all[at]);
+}
 const averageOf = (node: DecisionNode, size: number, action: number, hand: number) => {
   const count = node.actions.length;
   let sum = 0;
@@ -384,10 +416,8 @@ export class Solver {
     else {
       const all: number[][] = [];
       for (let i = 0; i < rest.length; i++) for (let j = i + 1; j < rest.length; j++) all.push([rest[i], rest[j]]);
-      // a fixed stride prime to the count visits the runouts evenly and always the same way
       const rough = (this.spec.iterations ?? Infinity) < ROUGH_ITERATIONS;
-      const count = rough || counts[0] * counts[1] > WIDE_PAIRS ? FEWER_RUNOUTS : RUNOUTS_PER_FLOP;
-      for (let k = 0, at = 7; k < count; k++, at = (at + 379) % all.length) runouts.push(all[at]);
+      runouts.push(...evenRunouts(all, rough || counts[0] * counts[1] > WIDE_PAIRS ? FEWER_RUNOUTS : RUNOUTS_PER_FLOP));
     }
     const scores = counts.map((count) => new Int32Array(count));
     const hand = new Uint8Array(7);
