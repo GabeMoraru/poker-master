@@ -92,7 +92,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
   const raises = view.log.filter((action) => action.type === 'raise');
   const raiser = raises.at(-1);
   const theirs = raiser && preflopRange(spot, placeOf(view, raiser.seat));
-  const equity = theirs ? equityAgainst(hand, theirs) : null;
+  const equity = theirs ? solved.equity : null;
   const {callAmount} = legal;
   const potOdds = callAmount && raiser ? callAmount / (pot + callAmount) : null;
 
@@ -109,7 +109,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
     });
     steps.push({
       question: 'How does your hand do against that?',
-      answer: `It is in the top ${percent(strength)} of all hands, and wins about ${percent(equity)} against theirs.`,
+      answer: `It is in the top ${percent(strength)} of all hands, and wins about ${percent(equity)} against ${solved.rivals > 1 ? `the ${solved.rivals} players in` : 'theirs'}.`,
       cards: view.hole,
     });
     if (potOdds !== null)

@@ -8,8 +8,11 @@ interface Facts {
   hand: number;
   options: PreflopOption[];
   best: number;
-  /** all-in equity against the last raiser's (or limper's) likely hands, and how many hands those are, 0..1 */
+  /** all-in equity against everyone in the pot, and how many they are */
   equity: number | null;
+  rivals: number;
+  /** all-in equity against the last raiser's (or limper's) likely hands, and how many hands those are, 0..1 */
+  lead: number | null;
   width: number | null;
   stack: number;
   source: Source;
@@ -103,7 +106,7 @@ function flaw(hand: number, tight: boolean): string {
   return 'The hand makes too few strong pairs, straights or flushes';
 }
 
-export function explain({s, hand, options, best, equity, width, stack, source}: Facts): {
+export function explain({s, hand, options, best, equity, rivals, lead, width, stack, source}: Facts): {
   label: string;
   reason: string;
   details: string[];
@@ -151,7 +154,7 @@ export function explain({s, hand, options, best, equity, width, stack, source}: 
     else if (pick.type === 'call') reason = `${asset(hand)}, and the price is low.`;
     else reason = `${flaw(hand, false)}, even at this low price.`;
   } else if (pick.type === 'raise') {
-    const value = equity !== null && equity > (rank === 1 ? 0.55 : 0.5);
+    const value = lead !== null && lead > (rank === 1 ? 0.55 : 0.5);
     if (t.ace && t.low === 1) reason = `${asset(hand)}, so take the lead.`;
     else if (value) reason = `You are ahead of the hands ${who} raises, so make the pot bigger now.`;
     else if (t.ace || t.high <= 1)
@@ -163,7 +166,7 @@ export function explain({s, hand, options, best, equity, width, stack, source}: 
     else if (t.pair && t.high > 5) reason = `${asset(hand)}; without one, you can fold cheaply.`;
     else if (seat === players - 1 && rank === 1)
       reason = `You already have a blind in, so you need only ${percent(needed)} of the pot to call.`;
-    else if (equity !== null && equity > 0.52) reason = `${asset(hand)}; raising would fold out the hands you beat.`;
+    else if (lead !== null && lead > 0.52) reason = `${asset(hand)}; raising would fold out the hands you beat.`;
     else reason = `${asset(hand)}; a call keeps the pot small for now.`;
   } else if (s.jam)
     reason = `You win about ${percent(equity ?? 0)} of the time but need ${percent(needed)} to call an all-in.`;
@@ -195,7 +198,11 @@ export function explain({s, hand, options, best, equity, width, stack, source}: 
   }
   if (rank > 0 && cost > 0 && !s.jam && equity !== null)
     details.push(
-      `Calling costs ${size(cost)} to win ${size(s.pot)}: you need ${percent(needed)}, and would win about ${percent(equity)} with no more betting.`,
+      `Calling costs ${size(cost)} to win ${size(s.pot)}: you need ${percent(needed)}, and would ${
+        rivals > 1
+          ? `beat ${rivals === 2 ? 'both' : `all ${rivals}`} opponents about ${percent(equity)} of the time`
+          : `win about ${percent(equity)} with no more betting`
+      }.`,
     );
   if (rank > 0 && width !== null)
     details.push(`Expect ${who} to have roughly the best ${percent(Math.max(0.01, width))} of hands here.`);

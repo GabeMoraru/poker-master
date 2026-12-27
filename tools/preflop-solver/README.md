@@ -23,17 +23,18 @@ caller, 4-bet 2.2x or 2.6x, then all-in.
 - Pots limped by a seat other than the small blind assume a typical loose limper, because balanced play never limps there.
 - Other raise sizes are blended between solved opens of 2.5 and 4.5, or stretched by pot odds. Lines nobody solved, and
   all-ins out of the blue, are estimated from ranges and equity. The coach marks these `adjusted` and `estimated`.
+- A raise with three or more callers stretches the play solved for two, and calls there are probably a little too tight.
 - Stacks other than 100 big blinds reuse the 100-big-blind play with sizes capped, marked `estimated`.
 
 ## Rebuild
 
 ```sh
 g++ -O3 -march=native -ffast-math -std=c++17 -pthread tools/preflop-solver/solve.cpp -o /tmp/solve
-/tmp/solve /tmp/tables.bin /tmp/hu.jsonl 2 3 2.5 nolimp      # heads-up
-/tmp/solve /tmp/tables.bin /tmp/hu-limp.jsonl 2 3 2.5 normal # heads-up, for limped pots
-/tmp/solve /tmp/tables.bin /tmp/hu-big.jsonl 2 2 4.5 nolimp
-/tmp/solve /tmp/tables.bin /tmp/nine.jsonl 9 120 2.5 normal  # minutes: longer is less noisy
-/tmp/solve /tmp/tables.bin /tmp/nine-limp.jsonl 9 20 2.5 limp
+/tmp/solve /tmp/tables.bin /tmp/hu.jsonl 2 5 2.5 nolimp      # heads-up
+/tmp/solve /tmp/tables.bin /tmp/hu-limp.jsonl 2 5 2.5 normal # heads-up, for limped pots
+/tmp/solve /tmp/tables.bin /tmp/hu-big.jsonl 2 3 4.5 nolimp
+/tmp/solve /tmp/tables.bin /tmp/nine.jsonl 9 75 2.5 normal  # minutes: longer is less noisy
+/tmp/solve /tmp/tables.bin /tmp/nine-limp.jsonl 9 25 2.5 limp
 /tmp/solve /tmp/tables.bin /tmp/nine-big.jsonl 9 20 4.5 nolimp
 node tools/preflop-solver/pack.mjs 9:/tmp/nine.jsonl 9:/tmp/nine-limp.jsonl:L 9:/tmp/nine-big.jsonl:B \
   2:/tmp/hu.jsonl 2:/tmp/hu-limp.jsonl:L 2:/tmp/hu-big.jsonl:B

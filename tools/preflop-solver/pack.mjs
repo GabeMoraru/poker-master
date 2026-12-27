@@ -95,15 +95,21 @@ for (const arg of process.argv.slice(2)) {
   }
 }
 
-// pairs hand by hand from the bottom up, the suited version of each offsuit hand, and big offsuit kickers
+// pairs hand by hand from the bottom up, the suited version of each offsuit hand, and big kickers
 const BETTER = [];
 for (let rank = 11; rank >= 0; rank--) BETTER.push([rank * 14, (rank + 1) * 14]);
 for (let kicker = 3; kicker >= 1; kicker--)
-  for (let top = 0; top < kicker; top++) BETTER.push([kicker * 13 + top, (kicker + 1) * 13 + top]);
+  for (let top = 0; top < kicker; top++) {
+    BETTER.push([kicker * 13 + top, (kicker + 1) * 13 + top]);
+    BETTER.push([top * 13 + kicker, top * 13 + kicker + 1]);
+  }
 for (let high = 0; high < 13; high++)
   for (let low = high + 1; low < 13; low++) BETTER.push([high * 13 + low, low * 13 + high]);
 
-const keys = [...groups.keys()].sort();
+// fewer than about 250 samples a hand: the coach calls it an estimate, and leaves it out for large opens, where the
+// well-sampled normal open stretched by pot odds is the better guide
+const isRare = (g) => g.W < 250 * HANDS;
+const keys = [...groups.keys()].filter((key) => !key.endsWith('+') || !isRare(groups.get(key))).sort();
 const meta = [];
 const freq = new Uint8Array(keys.length * HANDS);
 const values = new Uint8Array(keys.length * HANDS * 2);
@@ -111,9 +117,7 @@ const code = (ev) => 128 + Math.max(-127, Math.min(127, Math.round(Math.sign(ev)
 keys.forEach((key, i) => {
   const g = groups.get(key);
   const [bet, pot, to] = [g.bet / g.W, g.pot / g.W, g.to / g.W];
-  // fewer than about 250 samples a hand: the coach calls it an estimate
-  const rare = g.W < 250 * HANDS ? 1 : 0;
-  meta.push(`${key} ${+bet.toFixed(1)} ${+pot.toFixed(1)} ${+to.toFixed(1)} ${rare}`);
+  meta.push(`${key} ${+bet.toFixed(1)} ${+pot.toFixed(1)} ${+to.toFixed(1)} ${isRare(g) ? 1 : 0}`);
   const visits = Array.from(g.w, (w) => Math.max(0.5, w));
   // how much one sampled result varies, given what is at stake; measured on well-visited situations
   const stakes = [pot + bet, Math.max(to, bet)];
@@ -139,6 +143,8 @@ keys.forEach((key, i) => {
     const [evC, evR] = [steady[0][k], steady[1][k]];
     const evs = [g.canFold ? 0 : -99, offered[0] ? evC : -99, offered[1] ? evR : -99];
     const top = Math.max(...evs);
+    const raw = [evs[0], offered[0] ? measured[0][k] : -99, offered[1] ? measured[1][k] : -99];
+    const rawTop = Math.max(...raw);
     // with few visits the solver's own mix is unsettled, so lean on the steadied values instead
     const doubt = spread[1] / Math.sqrt(visits[k]) / 2;
     const own = visits[k] / (visits[k] + 3000);
@@ -147,8 +153,11 @@ keys.forEach((key, i) => {
     const mix = [Math.max(0, 1 - g.c[k] / w - g.r[k] / w), g.c[k] / w, g.r[k] / w];
     mixes[k] = mix
       .map((x, a) => own * x + ((1 - own) * soft[a]) / total)
-      // drop plays that measured clearly worse than the best one, and traces
-      .map((x, a) => (evs[a] < top - 0.1 - doubt || x < 0.08 ? 0 : x));
+      // drop traces, and plays clearly worse than the best one both as measured and as steadied
+      .map((x, a) => {
+        const margin = 0.1 + Math.min(0.6, 2 * doubt);
+        return (evs[a] < top - margin && raw[a] < rawTop - margin) || x < 0.08 ? 0 : x;
+      });
     // the solver's habit and its latest measurements disagree outright: believe the measurements
     if (mixes[k].every((x) => x === 0)) mixes[k] = soft;
     const sum = mixes[k].reduce((a, b) => a + b);

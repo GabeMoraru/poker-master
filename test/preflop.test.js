@@ -67,6 +67,27 @@ test('aces and kings never fold, and aces raise unless trapping a re-raise', () 
   }
 });
 
+test('good suited hands and pairs call a raise that several players have called', () => {
+  const crowd = [{seat: 0, type: 'raise', to: 2.5}, ...[1, 2, 3, 4].map((seat) => ({seat, type: 'call', to: 2.5}))];
+  for (const hand of ['KQs', 'JTs', '88', '22']) assert.notEqual(best(spot(6, 5, hand, crowd)).type, 'fold', hand);
+  assert.equal(best(spot(6, 5, '72o', crowd)).type, 'fold');
+});
+
+test('the chance to win counts everyone in the pot', () => {
+  const crowd = (n) => [
+    {seat: 0, type: 'raise', to: 2.5},
+    ...folds(5)
+      .slice(1)
+      .map((f) => (f.seat < n ? {...f, type: 'call', to: 2.5} : f)),
+  ];
+  const chances = [1, 2, 3, 4].map((n) => advisePreflop(spot(6, 5, 'ATo', crowd(n))));
+  chances.forEach(({equity, rivals}, i) => {
+    assert.equal(rivals, i + 1);
+    if (i) assert.ok(equity < chances[i - 1].equity - 0.02, `${equity}`);
+  });
+  assert.match(chances[2].details.join(' '), /beat all 3 opponents about 2\d% of the time/);
+});
+
 test('trash folds to an all-in, and any two cards check for free', () => {
   assert.equal(best(spot(6, 1, '72o', [{seat: 0, type: 'raise', to: 100}])).type, 'fold');
   const limped = [...folds(4), {seat: 4, type: 'call', to: 1}];

@@ -123,7 +123,7 @@ static int grow(State s) {
 // ---------- learning
 static Tables T; static float *PR, *PS, *RG, *EV, *EW; // preflop regret, strategy sum; postflop regret; action values
 static float limpP[169]; static atomic<bool> stopAll{false}; static atomic<int> phase{0}; static atomic<u64> deals{0}; static float tremble = .002f;
-struct Ctx { Rng r; const Board* bd; const u16* rk; const u8* fb; const u8* tb; const u8* rb; int hole[9], cls[9]; int me; Ctx(u64 s) : r(s) {} };
+struct Ctx { Rng r; const Board* bd; const u16* rk; const u8* fb; const u8* tb; const u8* rb; int hole[9], cls[9]; int me; float ex = 0; Ctx(u64 s) : r(s) {} };
 static inline void match(const float* reg, int n, float* out) { float s = 0; for (int i = 0; i < n; i++) { out[i] = reg[i] > 0 ? reg[i] : 0; s += out[i]; } if (s > 0) { s = 1 / s; for (int i = 0; i < n; i++) out[i] *= s; } else for (int i = 0; i < n; i++) out[i] = 1.f / n; }
 
 struct Line { const Node* nd; const Shape* sh; float* R; int myPos; float dead; };
@@ -157,12 +157,14 @@ static float pre(Ctx& c, int id, float w, float reach) {
     for (int a = 0; a < n.nact; a++) R[a] += w * (v[a] - ev);
     if (phase >= 1) { float* S = PS + n.info + k * n.nact; for (int a = 0; a < n.nact; a++) S[a] += w * (reach + 1e-6f) * s[a]; float* E = EV + n.info + k * n.nact; for (int a = 0; a < n.nact; a++) E[a] += w * (v[a] + n.inv[me]); EW[n.info / 1 + k * n.nact] += w; }
     return ev; }
-  const float ex = .12f; float u = c.r.unit(), U = 1.f / n.nact; int a = 0; float q; for (;; a++) { q = (1 - ex) * s[a] + ex * U; if (a == n.nact - 1 || (u -= q) < 0) break; }
-  return pre(c, n.child[a], w * ((1 - tremble) * s[a] + tremble * U) / q, reach);
+  // The seat acts by p. Every other deal also explores odd actions, so that rare situations are learnt too; the ratio
+  // p / q takes that exploration back out of both the learning weight and the value returned.
+  float u = c.r.unit(), U = 1.f / n.nact; int a = 0; float p, q; for (;; a++) { p = (1 - tremble) * s[a] + tremble * U; q = (1 - c.ex) * p + c.ex * U; if (a == n.nact - 1 || (u -= q) < 0) break; }
+  const float ratio = p / q; return ratio * pre(c, n.child[a], w * ratio, reach);
 }
 static void work(int t) {
   Ctx c(1000 + t); int nb = T.boards.size();
-  while (!stopAll) { for (int rep = 0; rep < 256; rep++) {
+  while (!stopAll) { for (int rep = 0; rep < 256; rep++) { c.ex = rep & 1 ? .12f : 0;
       int b = c.r.below(nb); c.bd = &T.boards[b]; c.rk = &T.rank[size_t(b) * 1326]; c.rb = &T.riverB[size_t(b) * 1326]; c.fb = &T.flopB[size_t(c.bd->flop) * 1326]; c.tb = &T.turnB[size_t(c.bd->turnIdx) * 1326];
       u64 used = 0; for (int i = 0; i < 5; i++) used |= 1ull << c.bd->c[i];
       for (int i = 0; i < N; i++) { int h; u64 m; do { h = c.r.below(1326); m = 1ull << HA[h] | 1ull << HB[h]; } while (m & used); used |= m; c.hole[i] = h; c.cls[i] = CLS[h]; }

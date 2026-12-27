@@ -48,6 +48,20 @@ export function equityAgainst(hand: number, range: Float32Array): number {
   return total ? won / total : 0.5;
 }
 
+/** all-in equity against several ranges at once, from the odds against each; within about 3 points of dealing it out */
+export function equityAgainstAll(hand: number, ranges: Float32Array[]): number {
+  return 1 / (1 + ranges.reduce((odds, range) => odds + 1 / equityAgainst(hand, range) - 1, 0));
+}
+
+/** the others who are in the pot, the last raiser first; blinds yet to act are not counted */
+export function opponentsIn(s: Situation): number[] {
+  const inPot = s.live.flatMap((live, seat) =>
+    live && s.acted[seat] && seat !== s.seat && s.bets[seat] >= 1 ? [seat] : [],
+  );
+  const raiser = s.raisers.at(-1);
+  return raiser === undefined ? inPot : [raiser, ...inPot.filter((seat) => seat !== raiser)];
+}
+
 const everything = new Float32Array(HANDS).fill(1);
 /** 0 for the worst starting hand to 1 for the best, by equity against any hand with credit for suits and connections */
 const strength = (() => {
@@ -159,12 +173,7 @@ function estimate(s: Situation, stacks: number[], actions: PreflopAction[]): Str
   const out = blank();
   const mine = s.bets[s.seat];
   const cost = Math.min(s.bet, stacks[s.seat]) - mine;
-  const raiser = s.raisers.at(-1);
-  const inPot = s.live.flatMap((live, seat) =>
-    live && s.acted[seat] && seat !== s.seat && s.bets[seat] >= 1 ? [seat] : [],
-  );
-  const opponents = raiser === undefined ? inPot : [raiser, ...inPot.filter((seat) => seat !== raiser)];
-  const ranges = opponents.slice(0, 3).map((seat) => rangeOf(s.players, stacks, actions, seat));
+  const ranges = opponentsIn(s).map((seat) => rangeOf(s.players, stacks, actions, seat));
   const canRaise = s.bet < stacks[s.seat] && !s.jam;
   const after = Math.max(1, stacks[s.seat] - s.bet) / Math.max(1, s.pot + cost);
   // out of position with money behind, a hand wins less than its raw equity
@@ -176,8 +185,7 @@ function estimate(s: Situation, stacks: number[], actions: PreflopAction[]): Str
   const raiseTo = !canRaise ? 0 : !normal || normal > 0.4 * stacks[s.seat] ? stacks[s.seat] : half(normal);
   const raiseCost = raiseTo - mine;
   for (let k = 0; k < HANDS; k++) {
-    const each = ranges.map((range) => equityAgainst(k, range));
-    const equity = each.reduce((product, e) => product * e, 1) ** (each.length > 1 ? 0.85 : 1);
+    const equity = equityAgainstAll(k, ranges);
     const call = equity * realized * (s.pot + cost) - cost;
     // a quarter of the time everyone folds; otherwise the better part of their hands calls
     const called = 0.85 * equity * realized * (s.pot + 2 * raiseCost - cost) - raiseCost;
@@ -236,6 +244,17 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
   if (Math.abs(bet - entry.bet) / entry.bet >= 0.08 && source === 'solved') source = 'adjusted';
   // facing an all-in the solved price is exact, so only the pot differs
   if (!s.jam) solved = resize(solved, entry, s, bet, pot);
+  // more callers than any solved situation has: each adds a bet to win and takes a slice of the pot share
+  const extra = found.includes('v') && !s.jam ? s.callers.length - Number(found.at(-1)) : 0;
+  if (extra > 0) {
+    if (source === 'solved') source = 'adjusted';
+    const cost = bet - s.bets[seat];
+    for (let k = 0; k < HANDS; k++) {
+      const share = (solved.passiveValue[k] + cost) / (pot - extra * bet + cost);
+      const kept = share * (SUITED_OR_PAIR(k) ? 0.93 : 0.85) ** extra;
+      solved.passiveValue[k] = Math.max(-cost, kept * (pot + cost) - cost);
+    }
+  }
   // the raise grows with the bet it answers
   let to = entry.to * (s.raisers.length ? bet / entry.bet : 1);
   if (!s.raisers.length && s.limpers.length) to += s.limpers.length - Number(found.at(-1));
@@ -245,9 +264,21 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
   if (to > 0.4 * stack) to = stack;
   if (entry.to === 0 || s.jam || bet >= stack) to = 0;
   if (stacks.some((x, i) => s.live[i] && Math.abs(x - 100) > 15)) source = 'estimated';
+  // no play that costs clearly more than the best one survives the stretching
+  for (let k = 0; k < HANDS; k++) {
+    const raise = to ? solved.raiseValue[k] : -Infinity;
+    const best = Math.max(s.bet > s.bets[seat] ? 0 : -Infinity, solved.passiveValue[k], raise);
+    if (solved.passiveValue[k] < best - 0.6 && s.raisers.length) solved.passive[k] = 0;
+    if (raise < best - 0.6) solved.raise[k] = 0;
+    if (best > 0.6) solved.fold[k] = 0;
+    const total = solved.fold[k] + solved.passive[k] + solved.raise[k];
+    if (total) for (const play of [solved.fold, solved.passive, solved.raise]) play[k] /= total;
+    else (best === raise ? solved.raise : best === 0 ? solved.fold : solved.passive)[k] = 1;
+  }
   return {...solved, source, key: found, raiseTo: to};
 }
 
+const SUITED_OR_PAIR = (k: number) => k % 13 >= Math.floor(k / 13);
 const mix = (a: number, b: number, share: number) => a * (1 - share) + b * share;
 /** the first raise an entry was solved for: the bet itself, or for later raises the size of its run */
 function entry0(key: string, entry: Entry): number {
@@ -262,8 +293,8 @@ export function rangeOf(players: number, stacks: number[], actions: PreflopActio
   actions.forEach((action, i) => {
     if (action.seat !== seat) return;
     const play = strategyFor(players, seat, stacks, actions.slice(0, i));
-    // real opponents stray from solved play: leave some room for any reasonable hand
-    const stray = 0.06;
+    // real opponents, and the app's own characters, stray from solved play: leave room for any reasonable hand
+    const stray = 0.15;
     for (let k = 0; k < HANDS; k++) {
       const top = strength[k];
       let solved = action.type === 'raise' ? play.raise[k] : action.type === 'fold' ? play.fold[k] : play.passive[k];
