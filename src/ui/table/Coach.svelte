@@ -11,7 +11,8 @@
   import type {LearningMode} from '../../app/settings.svelte.ts';
   import {SEAT_NAMES, type Nudge} from '../../app/tableState.svelte.ts';
   import {costlyFrom} from '../../app/yourMove.svelte.ts';
-  import {chalkIn, popIn, reveal, rise, slideOnResize} from '../motion.ts';
+  import {chalkIn, fadeOut, reveal, rise} from '../motion.ts';
+  import Swap from '../parts/Swap.svelte';
   import ChalkText from './ChalkText.svelte';
   import {describeAction, type Spot} from './describe.ts';
   import MoveSwatch from './MoveSwatch.svelte';
@@ -50,18 +51,11 @@
     onhighlight: (cards: Card[]) => void;
   } = $props();
 
-  // how far into the hint steps you are: steps shown, whether the last one's answer is showing, and what you picked
-  let stepsShown = $state(1);
-  let answerShown = $state(false);
-  let picked = $state<number | null>(null);
-  let moveShown = $state(false);
-  $effect(() => {
-    void advice;
-    stepsShown = 1;
-    answerShown = false;
-    picked = null;
-    moveShown = false;
-  });
+  /** how far into the hint steps you are: steps shown, whether the last one's answer is showing, what you picked, and
+      whether you asked for the move; back to the start with each new advice */
+  const START = {stepsShown: 1, answerShown: false, picked: null as number | null, moveShown: false};
+  let progress = $derived(advice ? {...START} : START);
+  const {stepsShown, answerShown, picked, moveShown} = $derived(progress);
   const step = $derived(advice?.steps[stepsShown - 1]);
   const lastStep = $derived(!!advice && stepsShown >= advice.steps.length);
   /** the move itself: Optimal, and in Hints once you ask */
@@ -72,16 +66,18 @@
   const chart = $derived(picture?.kind === 'range');
   const MOVE_NAME = {check: 'Check', call: 'Call', raise: 'Raise'} as const;
   const say = (action: Action) => describeAction(action, spot);
-  /** what the card is showing: a change of subject wipes it and writes the new one */
+  /** what the card is showing: a change of subject or part wipes it and writes the new one */
   const branch = $derived(nudge ? 'nudge' : judging ? 'judging' : (advice ?? (failed ? 'failed' : 'thinking')));
+  const part = $derived(showsPick ? 'pick' : step ? 'step' : 'clues');
+  const page = $derived({branch, part});
   const showing = $derived(!!nudge || (mode !== 'off' && (!!advice || thinking || failed)));
 </script>
 
 {#if showing}
-  <section class={['menuCard coach', {compact}]} transition:rise {@attach slideOnResize} aria-live="polite">
-    {#key branch}
+  <section class={['menuCard coach', {compact}]} in:rise out:rise={{duration: 180}} aria-live="polite">
+    {#key page}
       <!-- the card itself rises (section); a change of subject only fades the new writing up, no second slide -->
-      <div class="content" in:chalkIn|global>
+      <div class="content spread" in:chalkIn out:fadeOut>
         {#if nudge}
           <h2 class="title">Sure? <span class="costly">{say(nudge.action)}</span></h2>
           <p class="line"><ChalkText text={nudge.reason} /></p>
@@ -102,11 +98,11 @@
           </p>
         {:else if showsPick}
           <div class="headline">
-            <h2 class="title pick" data-pick={advice.best.type} in:chalkIn>{say(advice.best)}</h2>
+            <h2 class="title pick" data-pick={advice.best.type}>{say(advice.best)}</h2>
             <button class="inkButton" id="breakdown" onclick={onbreakdown}>Full breakdown</button>
           </div>
           {#snippet why()}
-            <p class="line" in:chalkIn>
+            <p class="line">
               {#if advice.isCloseCall}<b>Close call.</b>{/if}
               <ChalkText text={advice.why} />
             </p>
@@ -124,7 +120,7 @@
             {/if}
           {/snippet}
           {#if chart && picture}
-            <div class="beside" in:chalkIn>
+            <div class="beside">
               <Picture {picture} />
               {#if compact}
                 <div>
@@ -145,82 +141,90 @@
             {@render bars()}
           {/if}
           {#if advice.exploit}
-            <p class="line exploit" in:chalkIn>
+            <p class="line exploit">
               <b>Against {SEAT_NAMES[advice.exploit.seat]}: {say(advice.exploit.action)}.</b>
               {#if !compact}<ChalkText text={advice.exploit.text} />{/if}
             </p>
           {/if}
         {:else if step}
-          <!-- how far through the questions you are: a pip per question, inked as you reach it -->
-          {#if !(compact && answerShown)}
-            <span class="stepPips" role="img" aria-label="Question {stepsShown} of {advice.steps.length}">
+          {const answerOnly = $derived(compact && answerShown)}
+          <!-- how far through the questions you are: a pip per question, inked as you reach it. A short screen shows one
+               thing at a time: the answer takes the question's place -->
+          {#if !answerOnly}
+            <span
+              class="stepPips"
+              role="img"
+              aria-label="Question {stepsShown} of {advice.steps.length}"
+              in:chalkIn
+              out:fadeOut
+            >
               {#each {length: advice.steps.length}, i (i)}
                 <span class={['stepPip', {reached: i < stepsShown}]}></span>
               {/each}
             </span>
           {/if}
-          <!-- a short screen shows one thing at a time: the answer takes the question's place -->
-          {#if !(compact && answerShown)}
-            {#key stepsShown}
-              <h2 class="title question" in:chalkIn><ChalkText text={step.question} /></h2>
-              {#if step.clue && !answerShown}<p class="line" in:chalkIn><ChalkText text={step.clue} /></p>{/if}
-            {/key}
-          {/if}
-          {#if answerShown}
-            <div class={['answer', {beside: step.picture?.kind === 'range'}]} in:chalkIn>
-              {#if step.picture?.kind === 'range'}<Picture picture={step.picture} />{/if}
-              <p class="line"><ChalkText text={step.answer} /></p>
-              {#if step.picture && step.picture.kind !== 'range'}
-                <Picture picture={step.picture} most={compact ? 3 : undefined} />
+          <Swap on={answerOnly ? '' : stepsShown}>
+            {#if !answerOnly}<h2 class="title question"><ChalkText text={step.question} /></h2>{/if}
+          </Swap>
+          <Swap on={`${stepsShown} ${answerShown}`} class="stepSwap">
+            <div class="spread">
+              {#if answerShown}
+                <div class={['answer', {beside: step.picture?.kind === 'range'}]}>
+                  {#if step.picture?.kind === 'range'}<Picture picture={step.picture} />{/if}
+                  <p class="line"><ChalkText text={step.answer} /></p>
+                  {#if step.picture && step.picture.kind !== 'range'}
+                    <Picture picture={step.picture} most={compact ? 3 : undefined} />
+                  {/if}
+                </div>
+                <div class="actions">
+                  {#if step.choices && picked !== null}
+                    <!-- how you did, where you tapped -->
+                    {const right = $derived(picked === step.choices.right)}
+                    <p class={['line verdict', {right}]} data-right={right}>
+                      {#if right}
+                        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.5 6.5 12.5 13.5 3.5" /></svg>
+                      {/if}
+                      <span>{right ? 'Right:' : 'Not quite:'} <b>{step.choices.labels[step.choices.right]}</b></span>
+                    </p>
+                  {/if}
+                  <button
+                    class="inkButton"
+                    id="nextHint"
+                    onclick={() => (progress = {...START, stepsShown: stepsShown + 1})}
+                  >
+                    {lastStep ? 'Add it up' : 'Next question'}
+                  </button>
+                </div>
+              {:else}
+                {#if step.clue}<p class="line"><ChalkText text={step.clue} /></p>{/if}
+                {#if step.choices}
+                  <div class="actions choices">
+                    {#each step.choices.labels as label, i (label)}
+                      <button
+                        class="inkButton choice"
+                        onclick={() => (progress = {...progress, picked: i, answerShown: true})}
+                      >
+                        {label}
+                      </button>
+                    {/each}
+                  </div>
+                {:else}
+                  <div class="actions">
+                    <button
+                      class="inkButton"
+                      id="showAnswer"
+                      onclick={() => (progress = {...progress, answerShown: true})}
+                    >
+                      Show answer
+                    </button>
+                  </div>
+                {/if}
               {/if}
             </div>
-          {/if}
-          <div class="actions">
-            {#if step.choices && !answerShown}
-              {#each step.choices.labels as label, i (`${stepsShown} ${label}`)}
-                <button
-                  class="inkButton choice"
-                  in:chalkIn
-                  onclick={() => {
-                    picked = i;
-                    answerShown = true;
-                  }}
-                >
-                  {label}
-                </button>
-              {/each}
-            {:else if step.choices && picked !== null}
-              <!-- how you did, where you tapped -->
-              {const right = $derived(picked === step.choices.right)}
-              <p class={['line verdict', {right}]} data-right={right} in:popIn>
-                {#if right}
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.5 6.5 12.5 13.5 3.5" /></svg>
-                {/if}
-                <span>{right ? 'Right:' : 'Not quite:'} <b>{step.choices.labels[step.choices.right]}</b></span>
-              </p>
-            {/if}
-            {#if !answerShown && !step.choices}
-              <button class="inkButton" id="showAnswer" in:popIn onclick={() => (answerShown = true)}>
-                Show answer
-              </button>
-            {:else if answerShown}
-              <button
-                class="inkButton"
-                id="nextHint"
-                in:popIn
-                onclick={() => {
-                  stepsShown++;
-                  answerShown = false;
-                  picked = null;
-                }}
-              >
-                {lastStep ? 'Add it up' : 'Next question'}
-              </button>
-            {/if}
-          </div>
+          </Swap>
         {:else}
           <!-- the clues together: from here the move is yours to find -->
-          {#if !compact}<h2 class="title" in:chalkIn>So what's your move?</h2>{/if}
+          {#if !compact}<h2 class="title">So what's your move?</h2>{/if}
           <dl class="clues" {@attach reveal}>
             {#each advice.steps as { takeaway: { label, value } } (label)}
               <div>
@@ -231,7 +235,9 @@
           </dl>
           <div class="actions">
             {#if compact}<h2 class="title prompt">Your move?</h2>{/if}
-            <button class="inkButton" id="showMove" in:popIn onclick={() => (moveShown = true)}>Show the move</button>
+            <button class="inkButton" id="showMove" onclick={() => (progress = {...progress, moveShown: true})}>
+              Show the move
+            </button>
           </div>
         {/if}
       </div>
@@ -244,15 +250,26 @@
     position: relative;
     /* clear of the printed hairline, 9px in */
     padding: 15px 20px;
-    /* never over your cards: rare long advice scrolls inside the card */
-    max-height: 100%;
+    /* it fills its room, whatever it says: no gap over it, and nothing moves as it talks. Rare long advice scrolls inside */
+    height: 100%;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  /* what it says spreads over the card: first line at the top, buttons at the foot */
+  .spread {
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .spread > :global(*) {
+    flex: none;
+  }
+  .spread > :global(.stepSwap) {
+    flex: 1 0 auto;
   }
   .content {
-    display: grid;
-    gap: 6px;
-    align-content: start;
+    grid-area: 1 / 1;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -308,6 +325,7 @@
     font-size: 14px;
   }
   .thinking {
+    margin-block: auto;
     text-align: center;
     color: var(--ink-dim);
     /* a quick answer never flashes it */
@@ -353,21 +371,27 @@
   .compact .title {
     font-size: 22px;
   }
-  .compact .content {
+  .compact .spread {
     gap: 2px;
   }
   .actions {
+    margin-top: auto;
     display: flex;
     gap: 10px;
     align-items: center;
     justify-content: flex-end;
-    margin-top: 2px;
   }
-  .compact .actions {
-    margin-top: 0;
+  .choices {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
   }
-  /* the answers share the row evenly */
-  .inkButton.choice {
+  /* a short screen: the answers share a row evenly */
+  .compact .choices {
+    flex-direction: row;
+    gap: 10px;
+  }
+  .compact .choice {
     flex: 1;
     min-width: 0;
     padding: 0 6px;

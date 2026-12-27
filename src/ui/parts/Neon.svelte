@@ -1,7 +1,7 @@
 <!-- A neon tube sign in sign-painter script (or bent into tall spaced capitals). Lighting up plays the tube's
      stutter-and-catch; dark it is a cold glass tube. -->
 <script lang="ts">
-  import {animate} from '../../lib/motion.ts';
+  import {animate, arrive, DUR, reducedMotion} from '../../lib/motion.ts';
 
   let {
     text,
@@ -12,11 +12,17 @@
   }: {text: string; lit?: boolean; tone?: 'pink' | 'mustard'; size?: number; lettering?: 'script' | 'caps'} = $props();
   let element: HTMLElement;
 
-  // each change of words or tone strikes the tube again
+  let mounted = false;
+  // each change of words or tone strikes the tube again; switched off, the cold tube fades up
   $effect(() => {
     void text;
     void tone;
-    if (!lit) return;
+    const changed = mounted;
+    mounted = true;
+    if (reducedMotion.matches || !lit) {
+      if (changed) arrive(element, [{opacity: 0.2}, {opacity: 1}], DUR.base);
+      return;
+    }
     animate(
       element,
       [

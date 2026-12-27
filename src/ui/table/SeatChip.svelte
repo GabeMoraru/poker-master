@@ -54,14 +54,12 @@
 </script>
 
 {#each state.bet && !game.result ? [game.street] : [] as street (street)}
-  <span class={place} data-bet={state.bet} in:betOut={source} out:chipsToPot={geometry.pot}>
-    <Chips columns={pile(state.bet)} width={CHIP_PX} /><span {@attach pulse(state.bet)}>
-      {money(state.bet)}
-    </span>
+  <span class={place} data-bet={state.bet} in:betOut={source} out:chipsToPot={geometry.pot} {@attach pulse(state.bet)}>
+    <Chips columns={pile(state.bet)} width={CHIP_PX} /><span>{money(state.bet)}</span>
   </span>
 {/each}
 {#if !state.bet && move && !game.result}
-  <span class={[place, 'said']} in:popIn out:popOut>{WORD[move.type]}</span>
+  <span class={[place, 'said']} in:popIn out:popOut {@attach pulse(move.type)}>{WORD[move.type]}</span>
 {/if}
 {#if mucked && table.pot === 'middle'}
   <span class={[place, 'said']} in:popIn out:popOut>Muck</span>

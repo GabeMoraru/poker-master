@@ -3,7 +3,7 @@
 <script lang="ts">
   import {HUMAN, SEAT_NAMES, table} from '../../app/tableState.svelte.ts';
   import type {GameState} from '../../model/game.ts';
-  import {pulse} from '../motion.ts';
+  import {popIn, popOut, pulse} from '../motion.ts';
   import DealerButton from './DealerButton.svelte';
   import {money, positionName} from './describe.ts';
   import {PLATE_HEIGHT_PX, type TableGeometry} from './layout.ts';
@@ -32,6 +32,8 @@
   {const spot = $derived(geometry.seats[seat])}
   <!-- a won pot counts once it has arrived -->
   {const stack = $derived(state.stack - (table.pot === 'paid' ? 0 : winnings(seat)))}
+  {const stackText = $derived(stack || table.pot === 'paid' ? money(stack) : 'All in')}
+  {const position = $derived(positionName(seat, game.button, game.players))}
   <div
     class={[
       'seat',
@@ -46,6 +48,8 @@
       },
     ]}
     data-seat={seat}
+    in:popIn
+    out:popOut
     style:left="{spot.x}px"
     style:top="{spot.y}px"
     style:width="{geometry.plateWidth}px"
@@ -57,10 +61,8 @@
       onclick={() => onseat(seat)}
       aria-label="{SEAT_NAMES[seat]}, {money(stack)}{state.folded ? ', folded' : ''}"
     >
-      <span class="name">{SEAT_NAMES[seat]}<i>{positionName(seat, game.button, game.players)}</i></span>
-      {#key table.dealsSoFar}
-        <span class="stack" {@attach pulse(stack)}>{stack || table.pot === 'paid' ? money(stack) : 'All in'}</span>
-      {/key}
+      <span class="name">{SEAT_NAMES[seat]}<i {@attach pulse(position)}>{position}</i></span>
+      <span class="stack" {@attach pulse(stackText)}>{stackText}</span>
     </button>
     <SeatChip {game} {geometry} {seat} winnings={winnings(seat)} />
   </div>
@@ -74,7 +76,10 @@
     position: absolute;
     translate: -50% -50%;
     z-index: 20;
-    transition: top var(--dur-slow) var(--ease-out);
+    transition:
+      left var(--dur-slow) var(--ease-out),
+      top var(--dur-slow) var(--ease-out),
+      width var(--dur-slow) var(--ease-out);
   }
   /* your bet leaves over your cards */
   .you {
@@ -118,8 +123,10 @@
     font: 600 13px/1.1 var(--font-ui);
     letter-spacing: 0.03em;
     color: var(--text-dim);
+    transition: color var(--dur-base) var(--ease-out);
   }
   .name i {
+    display: inline-block;
     margin-left: 4px;
     font-style: normal;
     font-size: 11px;

@@ -7,8 +7,8 @@
   import {settings} from '../../app/settings.svelte.ts';
   import {table} from '../../app/tableState.svelte.ts';
   import Choice from '../parts/Choice.svelte';
+  import Swap from '../parts/Swap.svelte';
   import {canAddToHomeScreen} from '../../lib/platform.ts';
-  import {rise} from '../motion.ts';
 
   let {
     onnewgame,
@@ -27,9 +27,6 @@
   // always: in Safari it is the way to add the app; anywhere else (the Home Screen app, a desktop) the demo watched again
   const homeScreenGuideLabel = canAddToHomeScreen() ? 'Add to Home Screen' : 'Home Screen guide';
 
-  const waitsForNewGame = $derived(
-    !!table.game && (table.game.players !== settings.players || table.difficulty !== settings.difficulty),
-  );
   const DIFFICULTY_LABEL = {easy: 'Easy', medium: 'Medium', hard: 'Hard'} as const;
   const DIFFICULTY_NOTE = {
     easy: 'Most play far too many hands and call too much. Find out who.',
@@ -51,7 +48,7 @@
     value={settings.players}
     onpick={(players) => (settings.players = players)}
   />
-  {#key settings.players}<p class="note" in:rise>{PLAYERS_NOTE[settings.players]}</p>{/key}
+  <Swap on={settings.players} class="note">{PLAYERS_NOTE[settings.players]}</Swap>
 </section>
 
 <section class="group">
@@ -62,10 +59,9 @@
     value={settings.difficulty}
     onpick={(level) => (settings.difficulty = level)}
   />
-  {#key settings.difficulty}<p class="note" in:rise>{DIFFICULTY_NOTE[settings.difficulty]}</p>{/key}
+  <Swap on={settings.difficulty} class="note">{DIFFICULTY_NOTE[settings.difficulty]}</Swap>
+  {#if table.game}<p class="note">Players and opponents change with your next new game.</p>{/if}
 </section>
-
-{#if waitsForNewGame}<p class="note" transition:rise>These start with your next new game.</p>{/if}
 
 <section class="group">
   <h3>Show all hands</h3>
@@ -78,13 +74,11 @@
     value={settings.showHands}
     onpick={(on) => (settings.showHands = on)}
   />
-  {#key settings.showHands}
-    <p class="note" in:rise>
-      {settings.showHands
-        ? "After each hand you see everyone's cards, even folded ones. Tap Continue when you're done."
-        : 'Folded cards stay hidden, like at a real table.'}
-    </p>
-  {/key}
+  <Swap on={settings.showHands} class="note">
+    {settings.showHands
+      ? "After each hand you see everyone's cards, even folded ones. Tap Continue when you're done."
+      : 'Folded cards stay hidden, like at a real table.'}
+  </Swap>
 </section>
 
 <section class="group">
@@ -101,11 +95,9 @@
       play('chip', {times: 4});
     }}
   />
-  {#key settings.sound}
-    <p class="note" in:rise>
-      {settings.sound ? 'Cards, chips and a knock for a check. Silent mode mutes them.' : 'A quiet table.'}
-    </p>
-  {/key}
+  <Swap on={settings.sound} class="note">
+    {settings.sound ? 'Cards, chips and a knock for a check. Silent mode mutes them.' : 'A quiet table.'}
+  </Swap>
 </section>
 
 <div class="actions">
@@ -128,10 +120,15 @@
     text-transform: uppercase;
     color: var(--mustard);
   }
-  .note {
+  .note,
+  .group :global(.note) {
     margin: 8px 0 0;
     color: var(--text-dim);
     font-size: 16px;
+  }
+  /* two lines, however short the note: the rows under it stay where they are */
+  .group > :global(.swap) {
+    min-height: 2lh;
   }
   .actions {
     display: grid;

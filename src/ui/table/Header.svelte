@@ -23,7 +23,7 @@
 
   <p class="winnings" id="winnings" aria-label="{signedMoney(winnings) || '$0'} this game, hand {handNumber}">
     <b class={{up: winnings > 0, down: winnings < 0}} {@attach pulse(winnings)}>{signedMoney(winnings)}</b>
-    <span>Hand {handNumber}</span>
+    <span {@attach pulse(handNumber)}>Hand {handNumber}</span>
   </p>
 
   <button

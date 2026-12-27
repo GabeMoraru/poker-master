@@ -37,6 +37,10 @@ In a Playwright test wait with `settle(p)` or for a state, never a fixed time: o
   `var(--screen)`, never `svh`/`dvh` (WebKit bug 301108). No hover styles: use `:active`.
 - Ids, classes and `data-*` are the tests' contract: keep them when editing markup. `window.T` holds every module's
   exports in dev and test builds.
+- Everything that appears, moves, changes or leaves is animated, in and out; `test/animated.js` fails on anything that is
+  not. Content that changes in place: `ui/parts/Swap.svelte`; a number or word: `pulse`. No `out:…|global`: it keeps a
+  table you left on the page.
+- The coach's card fills a room of fixed height (`layout.ts`) whatever it says: nothing on the table moves as it talks.
 - Sound: `app/foley.ts` makes each sound from scratch (pure), `app/sound.ts` plays it. Call `play()` where the motion it
   belongs to starts, with that motion's delay. `ui/table/chips.ts` (pure) turns dollars into chips.
 
@@ -55,7 +59,7 @@ Areas that can change at the same time without meeting, and the check for each w
 | The coach's words and pictures      | `model/coach`, `explain`, `reads`, `holding`                                | `npm run test:coach`, `model.test.js`  |
 | What a play is worth after the flop | `model/weigh`, `solver`, `ranges`, `realize`, `hands`, `tests/coach-check/` | all of the above                       |
 | Preflop ranges                      | `preflop/`, `tools/preflop-solver/`                                         | `check-preflop.mjs`, `preflop.test.js` |
-| Flow and motion                     | `app/table`, `app/pace`, `ui/table/flights.ts`, `ui/motion.ts`, `app/sound` | `motion.js`, `sound.js`                |
+| Flow and motion                     | `app/table`, `app/pace`, `ui/table/flights.ts`, `ui/motion.ts`, `app/sound` | `motion.js`, `animated.js`, `sound.js` |
 | Table layout                        | `ui/table/layout.ts`, `Table`, `Seats`, `Seat*`, `Board`                    | `mobile.js`                            |
 | Coach card and your moves           | `Coach`, `Picture`, `RangeGrid`, `OptionBars`, `ActionBar`, `app/yourMove`  | `hands.js`, `mobile.js`                |
 | Sheets and settings                 | `ui/sheets/`, `ui/parts/`, `app/settings`                                   | `sheets.js`, `mobile.js`               |

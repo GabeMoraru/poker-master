@@ -282,6 +282,10 @@ html[data-nav='pop']::view-transition-old(root) {
 html[data-nav='pop']::view-transition-new(root) {
   animation: var(--dur-slow) var(--ease-out) both screenInLeft;
 }
+html[data-nav='fade']::view-transition-old(root),
+html[data-nav='fade']::view-transition-new(root) {
+  animation-duration: var(--dur-fast);
+}
 @keyframes screenOutLeft {
   to {
     transform: translateX(-28%) scale(0.96);

@@ -100,15 +100,16 @@ export function glide(
 let running: ViewTransition | undefined;
 /**
  * Runs `update` (a screen change) as a View Transition where the browser has them: the screen slides by
- * `direction` and shared elements morph (CSS in app.css under html[data-nav]). Elsewhere it just runs `update`.
+ * `direction` (CSS in app.css under html[data-nav]), or only cross-fades with reduced motion. Elsewhere it just runs
+ * `update`.
  */
 export function viewTransition(direction: 'push' | 'pop', update: () => void): ViewTransition | undefined {
-  if (reducedMotion.matches || !document.startViewTransition) {
+  if (!document.startViewTransition) {
     update();
     return undefined;
   }
   const root = document.documentElement;
-  root.dataset.nav = direction;
+  root.dataset.nav = reducedMotion.matches ? 'fade' : direction;
   const transition = document.startViewTransition(async () => {
     update();
     await tick();

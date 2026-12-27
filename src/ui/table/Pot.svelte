@@ -6,7 +6,7 @@
   import {reducedMotion} from '../../lib/motion.ts';
   import {potSize, type GameState} from '../../model/game.ts';
   import {play} from '../../app/sound.ts';
-  import {popIn, pulse} from '../motion.ts';
+  import {popIn, popOut, pulse} from '../motion.ts';
   import {chipsFor, stacked} from './chips.ts';
   import Chips from './Chips.svelte';
   import {money} from './describe.ts';
@@ -32,11 +32,13 @@
 
 <div class="pot" style:left="{geometry.pot.x}px" style:top="{geometry.pot.y}px">
   {#if potShown}
-    <span class="potChip" id="pot" in:popIn aria-label="Pot {money(potShown)}">
+    <span class="potChip" id="pot" in:popIn out:popOut {@attach pulse(potShown)} aria-label="Pot {money(potShown)}">
       {#if geometry.potChip}
-        <span class="pile"><Chips columns={stacked(chipsFor(potShown), 5, 5)} width={geometry.potChip} /></span>
+        <span class="pile" in:popIn out:popOut>
+          <Chips columns={stacked(chipsFor(potShown), 5, 5)} width={geometry.potChip} />
+        </span>
       {/if}
-      Pot <b {@attach pulse(potShown)}>{money(potShown)}</b>
+      Pot <b>{money(potShown)}</b>
     </span>
   {/if}
 </div>
@@ -68,7 +70,6 @@
     white-space: nowrap;
   }
   .potChip b {
-    display: inline-block;
     color: var(--text);
     font-size: 16px;
   }

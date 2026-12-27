@@ -23,8 +23,8 @@
   <svg
     class="chips"
     viewBox="0 0 {across} {high}"
-    width={(across * width) / WIDE}
-    height={(high * width) / WIDE}
+    style:width="{(across * width) / WIDE}px"
+    style:height="{(high * width) / WIDE}px"
     aria-hidden="true"
   >
     {#each columns as column, i (i)}
@@ -46,6 +46,9 @@
     display: block;
     flex: none;
     overflow: visible;
+    transition:
+      width var(--dur-slow) var(--ease-out),
+      height var(--dur-slow) var(--ease-out);
     filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.55));
   }
 </style>

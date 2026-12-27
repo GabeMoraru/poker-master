@@ -5,6 +5,7 @@
   import {BOARD_SIZE, type GameState} from '../../model/game.ts';
   import {muckedSeats} from '../../model/showdown.ts';
   import CardBack from './CardBack.svelte';
+  import {fadeOut} from '../motion.ts';
   import {dealtFrom, MUCK_MS, tossed} from './flights.ts';
   import type {TableGeometry} from './layout.ts';
 
@@ -33,14 +34,14 @@
   /** thrown there, not stacked: how the `index`th lies */
   const lies = (index: number) =>
     `translate(${((index * 37) % 9) - 4}px, ${((index * 23) % 7) - 3}px) rotate(${((index * 67) % 80) - 40}deg)`;
-  /** shows up once the hand that slides there has arrived */
-  const landed = (_: Element) => ({delay: MUCK_MS - 40, duration: 40, css: (t: number) => `opacity: ${t}`});
+  /** shows up as the hand that slides there arrives */
+  const landed = (_: Element) => ({delay: MUCK_MS - 120, duration: 120, css: (t: number) => `opacity: ${t}`});
 </script>
 
 {#each [table.dealsSoFar] as deal (deal)}
   <div class="pile muck" style:left="{geometry.muck.x}px" style:top="{geometry.muck.y}px" out:tossed>
     {#each folded as seat, i (seat)}
-      <div class="lying" in:landed>
+      <div class="lying" in:landed out:fadeOut>
         <div class="card" style:transform={lies(i * 2)}><CardBack /></div>
         <div class="card" style:transform={lies(i * 2 + 1)}><CardBack /></div>
       </div>
