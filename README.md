@@ -5,11 +5,13 @@ Learn No-Limit Hold'em against computer opponents, with an in-depth coach at you
 iPhone, run from Safari's **Add to Home Screen** icon (standalone, offline-capable). Desktop browsers work but are out of
 scope.
 
-- **Play:** a $1/$2 cash game at a table of 2, 6 or 9. Everyone starts each hand with $200 (100 big blinds). Opponents:
+- **Play:** a $1/$2 cash game at a table of 2, 6 or 9. Everyone buys in for $200 (100 big blinds); chips carry over between hands, and anyone below $200 tops back up. Opponents:
   Easy, Medium or Hard, each with a habit of their own to notice. **Show all hands** in the menu turns everyone's cards over after each hand.
 - **Learn:** tap the neon sign to switch the coach. **Hints** asks the questions a good player asks, one at a time, and
   stops a costly move with a "Sure?". **Optimal** shows the best move and size, how often balanced play makes each move
   and what each costs. **Full breakdown** has the numbers behind it.
+- **Real chips and sounds:** bets, the pot and your stack are drawn in $1, $5, $25 and $100 chips; the dealer burns a card
+  before each street. Cards, chips and a knock for a check are heard (**Sound** in the menu; silent mode mutes them).
 - **Fair:** bots and coach decide from what their seat can see (`src/model/view.ts`), never from hidden cards.
 - **No backend:** settings, the game in progress and your record stay on the device (`localStorage`).
 
@@ -38,16 +40,16 @@ npm run assets                        # regenerate icons and launch screens (pub
 
 `CHROMIUM=/path/to/chromium` makes the tests and `assets` use a browser already on the machine.
 
-| Path                  | What                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------- |
-| `src/model/`          | pure rules engine, per-seat views, the solver, the coach, its explanations and the bots     |
-| `src/preflop/`        | the solved preflop strategy and how to look a hand up in it                                 |
-| `src/app/`            | the game in progress and its pacing, the worker the coach runs in, settings, record         |
-| `src/ui/`, `src/lib/` | screens, the table, sheets; motion primitives and device storage                            |
-| `public/`             | manifest, icons, launch screens, service worker                                             |
-| `test/`               | `*.test.js` (Node); `mobile`, `hands`, `motion`, `sheets`, `install`, `update` (Playwright) |
-| `tests/coach-check/`  | independent checks of the coach's advice                                                    |
-| `tools/`              | the preflop solver, bot-against-bot simulation, calibration                                 |
+| Path                  | What                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `src/model/`          | pure rules engine, per-seat views, the solver, the coach, its explanations and the bots              |
+| `src/preflop/`        | the solved preflop strategy and how to look a hand up in it                                          |
+| `src/app/`            | the game in progress and its pacing, the worker the coach runs in, settings, record                  |
+| `src/ui/`, `src/lib/` | screens, the table, sheets; motion primitives and device storage                                     |
+| `public/`             | manifest, icons, launch screens, service worker                                                      |
+| `test/`               | `*.test.js` (Node); `mobile`, `hands`, `motion`, `sound`, `sheets`, `install`, `update` (Playwright) |
+| `tests/coach-check/`  | independent checks of the coach's advice                                                             |
+| `tools/`              | the preflop solver, bot-against-bot simulation, calibration                                          |
 
 Changes land through pull requests (`ci.yml`). A merge to `main` publishes to GitHub Pages (`deploy.yml`; Settings ›
 Pages › Source must be "GitHub Actions").

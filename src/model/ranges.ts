@@ -34,7 +34,7 @@ function putInBefore(hand: PublicHand, street: Street): number[] {
   // an uncalled bet that went back is in the log but not in the totals; it never matters before the street it was on
   return put;
 }
-const startingStack = (hand: PublicHand, seat: number) => hand.seats[seat].stack + hand.seats[seat].total;
+export const startingStack = (hand: PublicHand, seat: number) => hand.seats[seat].stack + hand.seats[seat].total;
 
 export interface StreetSpot {
   /** [out of position, in position] */

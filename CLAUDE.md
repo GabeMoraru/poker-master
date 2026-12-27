@@ -33,6 +33,8 @@ In a Playwright test wait with `settle(p)` or for a state, never a fixed time: o
   `var(--screen)`, never `svh`/`dvh` (WebKit bug 301108). No hover styles: use `:active`.
 - Ids, classes and `data-*` are the tests' contract: keep them when editing markup. `window.T` holds every module's
   exports in dev and test builds.
+- Sound: `app/foley.ts` makes each sound from scratch (pure), `app/sound.ts` plays it. Call `play()` where the motion it
+  belongs to starts, with that motion's delay. `ui/table/chips.ts` (pure) turns dollars into chips.
 
 ## Changing the coach
 
@@ -43,14 +45,14 @@ change a situation to make the coach pass. A text must be true of the hand it is
 
 Areas that can change at the same time without meeting, and the check for each while you work:
 
-| Area                          | Files                                                          | Check                                  |
-| ----------------------------- | -------------------------------------------------------------- | -------------------------------------- |
-| Coach and bots after the flop | `model/`, `tests/coach-check/`, `tools/*.mjs`                  | `npm run test:coach`, `model.test.js`  |
-| Preflop ranges                | `preflop/`, `tools/preflop-solver/`                            | `check-preflop.mjs`, `preflop.test.js` |
-| Flow and motion               | `app/table`, `app/pace`, `ui/table/flights.ts`, `ui/motion.ts` | `motion.js`                            |
-| Table layout                  | `ui/table/layout.ts`, `Table`, `Seats`, `Seat*`, `Board`       | `mobile.js`                            |
-| Coach card and your moves     | `Coach`, `OptionBars`, `ActionBar`, `app/yourMove`             | `hands.js`, `mobile.js`                |
-| Sheets and settings           | `ui/sheets/`, `ui/parts/`, `app/settings`                      | `sheets.js`, `mobile.js`               |
+| Area                          | Files                                                                       | Check                                  |
+| ----------------------------- | --------------------------------------------------------------------------- | -------------------------------------- |
+| Coach and bots after the flop | `model/`, `tests/coach-check/`, `tools/*.mjs`                               | `npm run test:coach`, `model.test.js`  |
+| Preflop ranges                | `preflop/`, `tools/preflop-solver/`                                         | `check-preflop.mjs`, `preflop.test.js` |
+| Flow and motion               | `app/table`, `app/pace`, `ui/table/flights.ts`, `ui/motion.ts`, `app/sound` | `motion.js`, `sound.js`                |
+| Table layout                  | `ui/table/layout.ts`, `Table`, `Seats`, `Seat*`, `Board`                    | `mobile.js`                            |
+| Coach card and your moves     | `Coach`, `OptionBars`, `ActionBar`, `app/yourMove`                          | `hands.js`, `mobile.js`                |
+| Sheets and settings           | `ui/sheets/`, `ui/parts/`, `app/settings`                                   | `sheets.js`, `mobile.js`               |
 
 - Before you work in another thread's area, tell that thread. `model/game.ts`, `model/advice.ts` and `app/tableState` are
   shared by all: keep changes there small and merge them first, on their own.

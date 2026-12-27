@@ -18,6 +18,7 @@ import {
 } from '../src/model/game.ts';
 import {makeRandom} from '../src/model/random.ts';
 import {noReads, tendencyOf, updateReads} from '../src/model/reads.ts';
+import {showdownOrder} from '../src/model/showdown.ts';
 import {viewFor} from '../src/model/view.ts';
 
 const score = (cards) => evaluate(cards.split(' ').map(idOf));
@@ -57,8 +58,9 @@ test('random games keep every chip, at each table size', () => {
     const random = makeRandom(players);
     let game = newGame(players, players);
     for (let hand = 0; hand < 400; hand++) {
+      const chips = potSize(game) + game.seats.reduce((sum, seat) => sum + seat.stack, 0);
       while (!game.result) {
-        assert.equal(potSize(game) + game.seats.reduce((sum, seat) => sum + seat.stack, 0), players * STACK);
+        assert.equal(potSize(game) + game.seats.reduce((sum, seat) => sum + seat.stack, 0), chips);
         game = applyAction(game, anyMove(game, random));
       }
       assert.equal(
@@ -70,8 +72,13 @@ test('random games keep every chip, at each table size', () => {
         game.net.reduce((a, b) => a + b, 0),
         0,
       );
+      const left = game.seats.map((seat) => seat.stack);
       game = nextHand(game);
-      assert.ok(game.seats.every((seat) => seat.stack + seat.bet === STACK));
+      assert.deepEqual(
+        game.seats.map((seat) => seat.stack + seat.bet),
+        left.map((chips) => Math.max(STACK, chips)),
+        'chips carry over, topped up to the buy-in',
+      );
     }
   }
 });
@@ -152,6 +159,68 @@ test('a habit shows only once there is enough behind it', () => {
   assert.equal(tendencyOf(reads[1]), null);
   for (let i = 0; i < 12; i++) reads = updateReads(reads, folds);
   assert.ok(tendencyOf(reads[1]).folds > 1.25);
+});
+
+test('short all-ins reopen the betting once they add up to a full raise', () => {
+  const [call, check] = [{type: 'call'}, {type: 'check'}];
+  const to = (amount) => ({type: 'raise', to: amount});
+  const after = (stacks, moves) =>
+    legalActions([call, call, call, check, ...moves].reduce(applyAction, dealHand({players: 4, button: 3, stacks})));
+  // the first seat bets 100; then all in for 150, a call, and back to it
+  assert.equal(after([500, 152, 500, 500], [to(100), to(150), call, call]).raise, null);
+  // ...all in for 150, then for 210: 110 more than its bet, a full raise
+  assert.deepEqual(after([500, 152, 212, 500], [to(100), to(150), to(210), call]).raise, {min: 310, max: 498});
+});
+
+test('nobody can bet more than the others can call', () => {
+  const start = dealHand({players: 2, button: 0, stacks: [600, 200]});
+  assert.equal(legalActions(start).raise.max, 200);
+  const allIn = applyAction(applyAction(start, {type: 'raise', to: 200}), {type: 'call'});
+  assert.equal(allIn.board.length, 5, 'and that is all in');
+});
+
+test('a showdown runs in casino order, and beaten hands go to the muck', () => {
+  const board = ['2S', '7D', '9C', 'JH', '3S'];
+  const play = (options, moves) => showdownOrder(moves.reduce(applyAction, dealHand({board, ...options})));
+  const [call, check] = [{type: 'call'}, {type: 'check'}];
+  const holes = {0: ['KS', 'KH'], 1: ['QD', 'QC'], 2: ['AS', 'AH']};
+  const preflop = [call, call, check];
+  const checked = [check, check, check];
+  // checked down: left of the button first, and only a better hand shows after that
+  assert.deepEqual(play({players: 3, button: 0, holes}, [...preflop, ...checked, ...checked, ...checked]), [
+    {seat: 1, shows: true},
+    {seat: 2, shows: true},
+    {seat: 0, shows: false},
+  ]);
+  // a river bet: the bettor first, wherever it sits
+  assert.deepEqual(
+    play({players: 3, button: 0, holes}, [
+      ...preflop,
+      ...checked,
+      ...checked,
+      check,
+      {type: 'raise', to: 10},
+      call,
+      call,
+    ]),
+    [
+      {seat: 2, shows: true},
+      {seat: 0, shows: false},
+      {seat: 1, shows: false},
+    ],
+  );
+  // an equal hand shows, to take its half
+  const tie = {0: ['AS', 'KH'], 1: ['AD', 'KC']};
+  assert.ok(play({players: 2, button: 1, holes: tie}, [{type: 'raise', to: 200}, call]).every(({shows}) => shows));
+  // a side pot is shown before the player who is only in the main pot
+  assert.deepEqual(
+    play({players: 3, button: 0, holes, stacks: [200, 50, 200]}, [{type: 'raise', to: 200}, call, call]),
+    [
+      {seat: 2, shows: true},
+      {seat: 0, shows: false},
+      {seat: 1, shows: false},
+    ],
+  );
 });
 
 test('the move that ends a street can be shown before it is swept away', () => {

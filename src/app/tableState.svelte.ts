@@ -1,7 +1,7 @@
 /* What is on the table: the game in progress and what the screen needs to know about it. Saved and restored here;
    changed by table.svelte.ts (the flow of a hand) and yourMove.svelte.ts. */
 import type {Character, Difficulty} from '../model/characters.ts';
-import type {Action, GameState, Street} from '../model/game.ts';
+import {legalActions, type Action, type GameState, type Street} from '../model/game.ts';
 import type {Reads} from '../model/reads.ts';
 import {loadSaved, STORAGE_KEYS} from '../lib/storage.ts';
 
@@ -59,6 +59,8 @@ export const table = $state({
   betsSwept: false,
   /** cards are still on their way: nobody is up yet */
   settling: false,
+  /** players who have shown or mucked so far at the showdown */
+  handsTurned: 0,
   /** a finished hand's pot: in the middle, on its way to the winners, theirs */
   pot: 'middle' as 'middle' | 'paying' | 'paid',
 });
@@ -77,10 +79,13 @@ function restore() {
   if (!saved?.game?.seats || saved.reads?.length !== saved.game.players || !saved.characters) return;
   Object.assign(table, saved);
   table.tabShown = !!saved.game.result;
-  if (saved.game.result) table.pot = 'paid';
+  if (saved.game.result) Object.assign(table, {pot: 'paid', handsTurned: saved.game.players});
 }
 restore();
 
 export const hasGameInProgress = () => !!table.game;
+/** going all in: your chips, or fewer when nobody could call that much */
+export const mostYouCanPutIn = (game: GameState) =>
+  legalActions(game).raise?.max ?? game.seats[HUMAN].stack + game.seats[HUMAN].bet;
 export const yourTurn = () => table.game?.turn === HUMAN;
 export const youAreIn = () => !!table.game && !table.game.seats[HUMAN].folded;

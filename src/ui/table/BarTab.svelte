@@ -34,6 +34,11 @@
     const names = winners.map((seat) => SEAT_NAMES[seat]);
     if (!result.showdown)
       return winners[0] === HUMAN ? 'Everyone else folded.' : `${names[0]} takes it. Everyone else folded.`;
+    if (result.pots.some((pot) => pot.winners.join() !== result.pots[0].winners.join())) {
+      const [main, ...sides] = result.pots.map((pot) => pot.winners.map((seat) => SEAT_NAMES[seat]).join(' and '));
+      const one = result.pots[0].winners.length === 1 && result.pots[0].winners[0] !== HUMAN;
+      return `${main} ${one ? 'takes' : 'take'} the main pot, ${[...new Set(sides)].join(' and ')} the side pot.`;
+    }
     const hand = describeScore(evaluate([...game.seats[winners[0]].hole, ...game.board].map(idOf)));
     return names.length > 1
       ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} split it.`

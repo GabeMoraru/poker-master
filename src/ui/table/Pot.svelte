@@ -5,7 +5,10 @@
   import {table} from '../../app/tableState.svelte.ts';
   import {reducedMotion} from '../../lib/motion.ts';
   import {potSize, type GameState} from '../../model/game.ts';
+  import {play} from '../../app/sound.ts';
   import {popIn, pulse} from '../motion.ts';
+  import {chipsFor, stacked} from './chips.ts';
+  import Chips from './Chips.svelte';
   import {money} from './describe.ts';
   import type {TableGeometry} from './layout.ts';
 
@@ -20,6 +23,7 @@
   let potShown = $state(untrack(() => potInMiddle));
   $effect(() => {
     const total = potInMiddle;
+    if (total > untrack(() => potShown)) play('sweep', {delay: BEAT_MS.sweep * 0.45});
     const landing = setTimeout(() => (potShown = total), BEAT_MS.sweep);
     if (reducedMotion.matches || total < untrack(() => potShown)) potShown = total;
     return () => clearTimeout(landing);
@@ -29,6 +33,9 @@
 <div class="pot" style:left="{geometry.pot.x}px" style:top="{geometry.pot.y}px">
   {#if potShown}
     <span class="potChip" id="pot" in:popIn aria-label="Pot {money(potShown)}">
+      {#if geometry.potChip}
+        <span class="pile"><Chips columns={stacked(chipsFor(potShown), 5, 5)} width={geometry.potChip} /></span>
+      {/if}
       Pot <b {@attach pulse(potShown)}>{money(potShown)}</b>
     </span>
   {/if}
@@ -44,7 +51,15 @@
     z-index: 11;
     transition: top var(--dur-slow) var(--ease-out);
   }
+  /* its chips, on the felt behind the label */
+  .pile {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 2px);
+    translate: -50% 0;
+  }
   .potChip {
+    position: relative;
     padding: 4px 11px;
     border-radius: 12px;
     background: rgb(20 8 6 / 0.72);

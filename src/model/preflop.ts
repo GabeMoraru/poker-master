@@ -8,7 +8,7 @@ import {closeCall, potNow, sameAction} from './coach.ts';
 import {dollars, percent} from './explain.ts';
 import {BIG_BLIND, type Action} from './game.ts';
 import {CLASS_OF, fromClassWeights, handIndex, type Weights} from './hands.ts';
-import type {PublicHand} from './ranges.ts';
+import {startingStack, type PublicHand} from './ranges.ts';
 import type {Reads, SeatRead} from './reads.ts';
 import type {PlayerView} from './view.ts';
 
@@ -18,7 +18,12 @@ const placeOf = (hand: Pick<PublicHand, 'players' | 'button'>, seat: number) =>
 
 function spotOf(hand: PublicHand, hero: number, hole: readonly Card[]): PreflopSpot {
   const stacks = Array.from({length: hand.players}, () => 0);
-  hand.seats.forEach((seat, i) => (stacks[placeOf(hand, i)] = (seat.stack + seat.total) / BIG_BLIND));
+  // only the chips this seat and someone still in can both put in are in play
+  const most = Math.min(
+    startingStack(hand, hero),
+    Math.max(...hand.seats.map((seat, i) => (i === hero || seat.folded ? 0 : startingStack(hand, i)))),
+  );
+  hand.seats.forEach((_, i) => (stacks[placeOf(hand, i)] = Math.min(startingStack(hand, i), most) / BIG_BLIND));
   const [high, low] = [...hole].sort((a, b) => idOf(b) - idOf(a));
   const suits = high[0] === low[0] ? '' : high[1] === low[1] ? 's' : 'o';
   return {
@@ -28,7 +33,7 @@ function spotOf(hand: PublicHand, hero: number, hole: readonly Card[]): PreflopS
     stacks,
     actions: hand.log
       .filter((action) => action.street === 'preflop')
-      .map(({seat, type, to}) => ({seat: placeOf(hand, seat), type, to: to / BIG_BLIND})),
+      .map(({seat, type, to}) => ({seat: placeOf(hand, seat), type, to: Math.min(to, most) / BIG_BLIND})),
   };
 }
 
