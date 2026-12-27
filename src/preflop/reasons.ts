@@ -223,6 +223,7 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
     details.push('Raise rather than limp: a limp cannot win the blinds at once.');
   if (stack < 85 || stack > 115)
     details.push('This play is worked out for 100 big blinds, so treat it as a guide at your stack.');
+  else if (s.callers.length > 1) details.push('With this many players in the pot, the numbers are estimates.');
   else if (source === 'estimated')
     details.push('This line is unusual, so the numbers are estimates from ranges and pot odds.');
   else if (source === 'adjusted')

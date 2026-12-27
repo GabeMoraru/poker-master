@@ -20,10 +20,11 @@ const deep = (players) => Array(players).fill(100);
 
 // name: [players, hero, actions, hands that must never be folded outright]
 const LINES = {
-  // the opening raise is 5 big blinds, as in live games: risking that much to win 1.5, balanced play opens fewer hands
-  '6 players, first in under the gun': [6, 0, [], 'AA KK QQ JJ TT AKs AKo AQs AQo AJs KQs'],
-  '6 players, first in on the button': [6, 3, folds(0, 3), '66 A5s ATo KQo QTs T9s'],
-  '9 players, first in under the gun': [9, 0, [], 'AA KK QQ JJ AKs AKo AQs AQo'],
+  // The opening raise is 5 big blinds, as in live games. Hands that three separate solutions open every time are listed;
+  // TT and AQo from the first of nine, and 22 and 76s on the button, are worth within 0.02 of folding, so either is right.
+  '6 players, first in under the gun': [6, 0, [], 'AA KK QQ JJ TT 99 AKs AKo AQs AQo AJs KQs'],
+  '6 players, first in on the button': [6, 3, folds(0, 3), '66 A5s A2s ATo A9o KQo KTo QTs T9s'],
+  '9 players, first in under the gun': [9, 0, [], 'AA KK QQ JJ AKs AKo AQs'],
   'big blind against a button raise to 5': [6, 5, [...folds(0, 3), raise(3, 5), fold(4)], '99 AJs KQs AQo'],
   'button against a cutoff raise to 5': [6, 3, [...folds(0, 2), raise(2, 5)], 'JJ AQs AKo'],
   '9 players, big blind against a first-seat raise to 5': [9, 8, [raise(0, 5), ...folds(1, 8)], 'QQ JJ AKs AKo'],
@@ -126,6 +127,21 @@ for (const [line, [players, hero, actions, keep]] of Object.entries(LINES)) {
         report(`raises ${hand} to ${best.to} big blinds`);
     }
 }
+
+console.log('raising first with each pair: a bigger pair is never worth less');
+for (const players of [6, 9])
+  for (let hero = 0; hero < players - 2; hero++) {
+    const worth = [...RANKS].map((rank) => {
+      const spot = {players, hero, hand: rank + rank, stacks: deep(players), actions: folds(0, hero)};
+      return advisePreflop(spot).options.find((option) => option.type === 'raise').ev;
+    });
+    // values are stored in steps of up to 0.05 near zero, and two runs of the solver differ by about 0.03
+    const wrong = worth.flatMap((ev, i) => {
+      const best = Math.max(...worth.slice(i + 1));
+      return best > ev + 0.08 ? [`${RANKS[i].repeat(2)} ${ev.toFixed(2)}, a smaller pair ${best.toFixed(2)}`] : [];
+    });
+    if (wrong.length) report(`${players} players, seat ${hero}: ${wrong.join('; ')}`);
+  }
 
 console.log('big blind against bigger and bigger button raises');
 let before = null;

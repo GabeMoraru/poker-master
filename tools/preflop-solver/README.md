@@ -9,7 +9,8 @@ was copied; public figures were used only to check the result.
 regret minimisation (external sampling). Each deal is learned from 32 times: the board and the other
 seats' cards stay, and the learning seat plays 32 different hands against them at once. It plays the hand out after the flop too, so a hand's preflop value includes
 position, draws and being outplayed, not only all-in equity. After the flop each street groups hands into 200 strength
-buckets (by the distribution of their equity on later cards) with one or two bet sizes, a raise and all-in.
+buckets (by the distribution of their equity on later cards), kept apart for each pair from AA to 77, the pairs below, AK, AQ and
+all other hands. Without that, tens learn to play like aces of the same strength and look too weak. There are one or two bet sizes, a raise and all-in.
 
 A table of 3 to 8 seats plays like the last seats of a 9-seat table once the seats in front have folded, so one 9-seat
 solution covers 3 to 9. Heads-up is solved on its own.
@@ -22,6 +23,10 @@ caller, 4-bet 2.2x or 2.6x, then all-in.
 
 - Heads-up play after the flop is a coarse version of the real game; pots with three or four players are coarser still,
   and at most four players see a flop.
+- Behind a raise and two callers, single hands are off by up to a few big blinds from seed to seed, and AQo in the big
+  blind looks too low at 2.5 below folding. Folding it is right all the same: against these ranges it has just the 20% it
+  needs, and it is often dominated (against the raiser alone it wins only two thirds of its equity). So the coach marks
+  every situation with two or more callers `estimated`.
 - Pots limped by a seat other than the small blind assume a typical loose limper, because balanced play never limps there.
 - Other opens are blended between the solved sizes (2.5 and 5; heads-up 2.5 and 4.5), or stretched by pot odds. Lines nobody solved, and
   all-ins out of the blue, are estimated from ranges and equity. The coach marks these `adjusted` and `estimated`.
@@ -30,22 +35,24 @@ caller, 4-bet 2.2x or 2.6x, then all-in.
 
 ## Rebuild
 
-About 20 minutes in all on 4 cores (the number after the players is millions of deals):
+About 75 minutes in all on 4 cores, with up to 7 GB of memory (the number after the players is millions of deals):
 
 ```sh
 g++ -O3 -march=native -ffast-math -std=c++17 -pthread tools/preflop-solver/solve.cpp -o /tmp/solve
 /tmp/solve /tmp/tables.bin /tmp/hu.jsonl 2 15 2.5 nolimp      # heads-up
 /tmp/solve /tmp/tables.bin /tmp/hu-limp.jsonl 2 15 2.5 normal # heads-up, for limped pots
 /tmp/solve /tmp/tables.bin /tmp/hu-big.jsonl 2 10 4.5 nolimp
-/tmp/solve /tmp/tables.bin /tmp/nine.jsonl 9 40 5 normal
+for seed in 1 2 3; do /tmp/solve /tmp/tables.bin /tmp/nine$seed.jsonl 9 80 5 normal 4 $seed; done
 /tmp/solve /tmp/tables.bin /tmp/nine-limp.jsonl 9 40 5 limp
 /tmp/solve /tmp/tables.bin /tmp/nine-small.jsonl 9 40 2.5 normal
-node tools/preflop-solver/pack.mjs 9:/tmp/nine.jsonl 9:/tmp/nine-limp.jsonl:L 9:/tmp/nine-small.jsonl:S \
+node tools/preflop-solver/pack.mjs 9:/tmp/nine1.jsonl 9:/tmp/nine2.jsonl 9:/tmp/nine3.jsonl \
+  9:/tmp/nine-limp.jsonl:L 9:/tmp/nine-small.jsonl:S \
   2:/tmp/hu.jsonl 2:/tmp/hu-limp.jsonl:L 2:/tmp/hu-big.jsonl:B
 ```
 
-More deals are less noisy. To see whether there were enough, solve the same table twice with another seed (the last two
-arguments are threads and seed: `4 2`) and compare: `node tools/preflop-solver/compare.mjs a.jsonl b.jsonl`. Do the same
+`pack.mjs` adds up runs of the same table, which steadies rare situations such as the big blind behind a raise and two
+callers. More deals are less noisy. To see whether there were enough, solve the same table twice with another seed (the last two
+arguments are threads and seed) and compare: `node tools/preflop-solver/compare.mjs a.jsonl b.jsonl`. Do the same
 to compare a changed solver with the old one: a real change shows as more than two seeds differ. Limped pots settle
 slowest; below 30 million deals their ranges are visibly off.
 

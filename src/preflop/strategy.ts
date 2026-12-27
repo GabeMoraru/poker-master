@@ -270,12 +270,16 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
   if (to > 0.4 * stack) to = stack;
   if (entry.to === 0 || s.jam || bet >= stack) to = 0;
   if (stacks.some((x, i) => s.live[i] && Math.abs(x - 100) > 15)) source = 'estimated';
+  // pots with three or four players are played out too coarsely to call solved
+  if (s.callers.length > 1) source = 'estimated';
   // no play that costs clearly more than the best one survives the stretching
   for (let k = 0; k < HANDS; k++) {
     const raise = to ? solved.raiseValue[k] : -Infinity;
     const best = Math.max(s.bet > s.bets[seat] ? 0 : -Infinity, solved.passiveValue[k], raise);
-    if (solved.passiveValue[k] < best - 0.6 && s.raisers.length) solved.passive[k] = 0;
-    if (raise < best - 0.6) solved.raise[k] = 0;
+    // values are stored in steps that grow with them (see decode): one step apart is no difference
+    const least = best - 0.6 - Math.sqrt(Math.max(0, best)) / 6;
+    if (solved.passiveValue[k] < least && s.raisers.length) solved.passive[k] = 0;
+    if (raise < least) solved.raise[k] = 0;
     if (best > 0.6) solved.fold[k] = 0;
     const total = solved.fold[k] + solved.passive[k] + solved.raise[k];
     if (total) for (const play of [solved.fold, solved.passive, solved.raise]) play[k] /= total;

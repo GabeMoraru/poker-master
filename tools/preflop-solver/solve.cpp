@@ -4,6 +4,9 @@
 // per street and a few bet sizes. No rake, no ante, equal stacks. See README.md.
 //   solve tables.bin out.bin players millions-of-deals [open=2.5] [mode=normal|limp|nolimp] [threads=all] [seed=1]
 #include "cards.h"
+// Hands of equal strength against random cards play differently later on (tens want to win a small pot, aces a big one):
+// AA to 77 one group of buckets each, 66 to 22 one together, AK and AQ one each, all others one.
+static const int GROUPS = 12; static int GROUP[169];
 
 static int N = 9; static float STACK = 100, OPEN = 2.5; static bool LIMP = false, NOLIMP = false;
 static inline float half(float x) { return roundf(x * 2) / 2; }
@@ -39,7 +42,7 @@ static int growPost(Shape& S, PState p) {
     for (float& t : to) if (t > .6f * maxTo) t = maxTo; sort(to.begin(), to.end()); to.erase(unique(to.begin(), to.end(), [](float a, float b) { return fabsf(a - b) < .5f; }), to.end());
     for (float t : to) if (t > p.bet + .01f) { PState q = p; q.inv[me] = p.base[me] + t; q.bet = t; q.raises++; if (t >= maxTo - .01f) q.allin |= 1 << me; q.toMove = __builtin_popcount(q.live & ~q.allin & ~(1 << me)) + 1; advance(q); }
   }
-  nd.nact = kids.size(); nd.info = S.size; S.size += NB * nd.nact; S.nodes[id] = nd;
+  nd.nact = kids.size(); nd.info = S.size; S.size += NB * GROUPS * nd.nact; S.nodes[id] = nd;
   for (size_t k = 0; k < kids.size(); k++) { int c = growPost(S, kids[k]); S.nodes[id].child[k] = c; }
   return id;
 }
@@ -127,7 +130,7 @@ static const int K = 32;
 typedef float Vec[K];
 static Tables T; static float *PR, *PS, *RG, *EV, *EW; // preflop regret, strategy sum; postflop regret; action values
 static float limpP[169]; static bool averaging = false; static float tremble = .002f;
-struct Ctx { Rng r; int hole[9], cls[9], rank[9]; u8 bucket[3][9]; int me; float ex = 0; // the seats' own cards
+struct Ctx { Rng r; int hole[9], cls[9], rank[9]; int bucket[3][9]; int me; float ex = 0; // the seats' own cards
   int myCls[K], myRank[K], myBucket[3][K]; Vec weight; Ctx(u64 s) : r(s) {} };                 // the hands the learner tries
 static inline void match(const float* reg, int n, float* out) { float s = 0; for (int i = 0; i < n; i++) { out[i] = reg[i] > 0 ? reg[i] : 0; s += out[i]; } if (s > 0) { s = 1 / s; for (int i = 0; i < n; i++) out[i] *= s; } else for (int i = 0; i < n; i++) out[i] = 1.f / n; }
 // regret matching for all K hands: s[a][k] from R[at[k] * n + a]
@@ -186,8 +189,8 @@ static void deal(Ctx& c, int b) {
   u64 used = 0; for (int x : bd.c) used |= 1ull << x;
   int left[52], n = 0; for (int x = 0; x < 52; x++) if (!(used >> x & 1)) left[n++] = x;
   auto draw = [&] { swap(left[c.r.below(n)], left[n - 1]); return left[--n]; };
-  for (int i = 0; i < N; i++) { int x = draw(), h = handIdx(x, draw()); c.hole[i] = h; c.cls[i] = CLS[h]; c.rank[i] = rk[h]; for (int s = 0; s < 3; s++) c.bucket[s][i] = B[s][h]; }
-  for (int k = 0; k < K; k++) { int x = c.r.below(n), y = c.r.below(n - 1); y += y >= x; int h = handIdx(left[x], left[y]); c.myCls[k] = CLS[h]; c.myRank[k] = rk[h]; for (int s = 0; s < 3; s++) c.myBucket[s][k] = B[s][h]; }
+  for (int i = 0; i < N; i++) { int x = draw(), h = handIdx(x, draw()); c.hole[i] = h; c.cls[i] = CLS[h]; c.rank[i] = rk[h]; for (int s = 0; s < 3; s++) c.bucket[s][i] = B[s][h] + NB * GROUP[CLS[h]]; }
+  for (int k = 0; k < K; k++) { int x = c.r.below(n), y = c.r.below(n - 1); y += y >= x; int h = handIdx(left[x], left[y]); c.myCls[k] = CLS[h]; c.myRank[k] = rk[h]; for (int s = 0; s < 3; s++) c.myBucket[s][k] = B[s][h] + NB * GROUP[CLS[h]]; }
 }
 static void work(Ctx& c, int count) {
   Vec one, out; fill(one, 1); fill(c.weight, 1);
@@ -209,13 +212,14 @@ static void show(const string& hist) {
 int main(int argc, char** argv) {
   if (argc < 5) { puts("solve tables.bin out.bin players millions-of-deals [open] [normal|limp|nolimp] [threads] [seed]"); return 1; }
   N = atoi(argv[3]); double millions = atof(argv[4]); const time_t began = time(0); if (argc > 5) OPEN = atof(argv[5]); string mode = argc > 6 ? argv[6] : "normal"; LIMP = mode == "limp"; NOLIMP = mode == "nolimp"; int threads = argc > 7 ? atoi(argv[7]) : thread::hardware_concurrency(), seed = argc > 8 ? atoi(argv[8]) : 1;
+  for (int k = 0; k < 169; k++) { int r = k / 13, c = k % 13; GROUP[k] = r == c ? min(9, r + 1) : min(r, c) == 0 && max(r, c) == 1 ? 10 : min(r, c) == 0 && max(r, c) == 2 ? 11 : 0; }
   initCards(); loadTables(T, argv[1], 300000, threads);
   // A loose-passive limper: most playable hands, but the best ones usually raise.
   for (int k = 0; k < 169; k++) { int r = k / 13, c = k % 13, hi = min(r, c), lo = max(r, c); float p = 0; bool s = c > r, pr = r == c; int gap = lo - hi;
     if (pr) p = hi <= 3 ? .1f : hi <= 5 ? .5f : .9f; else if (s) p = hi == 0 ? (lo <= 2 ? .1f : lo <= 4 ? .5f : .9f) : hi <= 3 ? (lo <= 9 ? .85f : .4f) : gap <= 3 && hi <= 9 ? .8f : 0; else p = hi == 0 ? (lo == 1 ? .1f : lo <= 3 ? .5f : lo <= 8 ? .6f : .3f) : hi <= 4 && lo <= 5 ? .75f : gap == 1 && hi <= 7 ? .3f : 0; limpP[k] = p; }
   State s{}; s.inv[N - 2] = .5f; s.inv[N - 1] = 1; s.bet = 1; s.live = (1 << N) - 1; s.toAct = N - 1; s.aggr = -1; grow(s);
   size_t dec = 0; for (auto& n : tree) dec += n.type == 0;
-  printf("tree %zu nodes, %zu decisions, %zu shapes, postflop %.2f GB, preflop infos %u\n", tree.size(), dec, shapes.size(), postSize * 4 / 1e9, preInfos); for (auto* x : shapes) if (x->size > 8000000) printf("  big shape n%d pot %.1f stack %.1f nodes %zu\n", x->n, x->pot, x->stack, x->nodes.size()); fflush(stdout);
+  printf("tree %zu nodes, %zu decisions, %zu shapes, postflop %.2f GB, preflop infos %u\n", tree.size(), dec, shapes.size(), postSize * 4 / 1e9, preInfos); for (auto* x : shapes) if (x->size > 80000000) printf("  big shape n%d pot %.1f stack %.1f nodes %zu\n", x->n, x->pot, x->stack, x->nodes.size()); fflush(stdout);
   if (millions <= 0) return 0;
   PR = (float*)calloc(preInfos, 4); PS = (float*)calloc(preInfos, 4); EV = (float*)calloc(preInfos, 4); EW = (float*)calloc(preInfos, 4); RG = (float*)calloc(postSize, 4); if (!RG) abort();
   // Discount early play in 40 steps over the first 60% of the run; average only after 25%.
