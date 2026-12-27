@@ -55,8 +55,9 @@
   }
 
   const game = $derived(table.game!);
+  // with the coach off, the table moves up to make room for the tab
   const geometry = $derived(
-    tableGeometry(width, height, safe.top, safe.bottom, settings.learning !== 'off', game.players),
+    tableGeometry(width, height, safe.top, safe.bottom, settings.learning !== 'off' || table.tabShown, game.players),
   );
   const pot = $derived(potSize(game));
   /** the pot in the middle: this street's bets still sit with their players */
@@ -163,7 +164,7 @@
   </div>
 
   {#if table.tabShown && game.result}
-    <BarTab {game} moves={table.moves} room={Math.max(300, height - geometry.coachTop)} onnext={continueAfterHand} />
+    <BarTab {game} moves={table.moves} room={height - geometry.coachTop} onnext={continueAfterHand} />
   {/if}
 </div>
 
@@ -207,6 +208,7 @@
     display: flex;
     justify-content: center;
     z-index: 10;
+    transition: top var(--dur-slow) var(--ease-out);
   }
   .potChip {
     padding: 4px 11px;
@@ -236,7 +238,9 @@
   .hole {
     z-index: 30;
     gap: 4px;
-    transition: opacity var(--dur-base) var(--ease-out);
+    transition:
+      top var(--dur-slow) var(--ease-out),
+      opacity var(--dur-base) var(--ease-out);
   }
   .holeCard {
     width: var(--card-width);

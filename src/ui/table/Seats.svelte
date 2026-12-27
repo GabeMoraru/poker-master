@@ -87,6 +87,7 @@
     position: absolute;
     translate: -50% -50%;
     z-index: 20;
+    transition: top var(--dur-slow) var(--ease-out);
   }
   .plate {
     appearance: none;
