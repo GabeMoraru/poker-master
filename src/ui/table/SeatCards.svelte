@@ -3,8 +3,8 @@
 <script lang="ts">
   import {HUMAN, table} from '../../app/tableState.svelte.ts';
   import type {GameState} from '../../model/game.ts';
-  import {showdownOrder} from '../../model/showdown.ts';
-  import {dealDelay, dealtFrom, tossed} from './flights.ts';
+  import {muckedSeats, showdownOrder} from '../../model/showdown.ts';
+  import {dealDelay, dealtFrom, mucked, tossed} from './flights.ts';
   import type {TableGeometry} from './layout.ts';
   import TurnedCard from './TurnedCard.svelte';
 
@@ -24,24 +24,26 @@
   const state = $derived(game.seats[seat]);
   const spot = $derived(geometry.seats[seat]);
   const allShown = $derived(showHands && !!game.result && table.pot === 'paid');
-  /** set once it had its turn at the showdown */
-  const showing = $derived(
-    showdownOrder(game)
-      .slice(0, table.handsTurned)
-      .find((turn) => turn.seat === seat),
+  const beaten = $derived(muckedSeats(game, table.handsTurned).includes(seat));
+  const gone = $derived(state.folded || beaten);
+  const shown = $derived(
+    allShown ||
+      showdownOrder(game)
+        .slice(0, table.handsTurned)
+        .some((turn) => turn.seat === seat && turn.shows),
   );
-  const shown = $derived(allShown || !!showing?.shows);
-  const gone = $derived(state.folded || showing?.shows === false);
+  const leave = (cards: Element) =>
+    (state.folded && !game.result) || (beaten && table.pot === 'middle') ? mucked(cards, geometry.muck) : tossed(cards);
 </script>
 
 <!-- lists of one: a new deal or street swaps the block, and the old one leaves by itself -->
 {#each seat !== HUMAN && (!gone || allShown) ? [table.dealsSoFar] : [] as key (key)}
-  <div class={['cards', spot.inner, {top: spot.cardsBelow, shown}]} out:tossed>
+  <div class={['cards', spot.inner, {top: spot.cardsBelow, shown}]} out:leave>
     {#each state.hole as card, i (i)}
       <div
         class="card"
         in:dealtFrom|global={{
-          from: geometry.pot,
+          from: gone ? geometry.muck : geometry.pot,
           delay: gone ? 0 : dealDelay(seat, i, game),
           still: !table.dealtHere,
         }}

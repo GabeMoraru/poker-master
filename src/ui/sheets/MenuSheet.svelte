@@ -1,8 +1,9 @@
-<!-- The menu: opponents, players for the next game, seeing every hand, the coach's notes on the table, new game, how to play, Add to Home
+<!-- The menu: opponents, players for the next game, seeing every hand, sound, the coach's notes on the table, new game, how to play, Add to Home
      Screen (its demo, again), home. The coach is switched by the neon sign in the header, nowhere else. -->
 <script lang="ts">
   import {DIFFICULTIES} from '../../model/characters.ts';
   import {TABLE_SIZES} from '../../model/game.ts';
+  import {play} from '../../app/sound.ts';
   import {settings} from '../../app/settings.svelte.ts';
   import {table} from '../../app/tableState.svelte.ts';
   import Choice from '../parts/Choice.svelte';
@@ -82,6 +83,27 @@
       {settings.showHands
         ? "After each hand you see everyone's cards, even folded ones. Tap Continue when you're done."
         : 'Folded cards stay hidden, like at a real table.'}
+    </p>
+  {/key}
+</section>
+
+<section class="group">
+  <h3>Sound</h3>
+  <Choice
+    id="soundChoice"
+    options={[
+      {value: false, label: 'Off'},
+      {value: true, label: 'On'},
+    ]}
+    value={settings.sound}
+    onpick={(on) => {
+      settings.sound = on;
+      play('chip', {times: 4});
+    }}
+  />
+  {#key settings.sound}
+    <p class="note" in:rise>
+      {settings.sound ? 'Cards, chips and a knock for a check. Silent mode mutes them.' : 'A quiet table.'}
     </p>
   {/key}
 </section>

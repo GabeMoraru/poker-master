@@ -2,6 +2,7 @@ import './styles/app.css';
 import {mount} from 'svelte';
 import App from './App.svelte';
 import {startWithLastSafeArea} from './app/safeArea.ts';
+import {unlockSoundOnTap} from './app/sound.ts';
 import {registerServiceWorker, watchForNewBuild} from './app/update.ts';
 import {table} from './app/tableState.svelte.ts';
 import {offerHomeScreenGuideOnFirstVisit, ui} from './app/ui.svelte.ts';
@@ -14,6 +15,7 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('fresh')) {
 }
 
 enableActivePressStyles();
+unlockSoundOnTap();
 startWithLastSafeArea();
 mount(App, {target: document.body});
 // a first visit in Safari: once the front door has lit up and the Aces have all turned over (Home.svelte's INTRO

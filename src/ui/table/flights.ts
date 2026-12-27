@@ -2,6 +2,7 @@
    that only fades with reduced motion, and lies still inside a screen change's slide. */
 import {OPENING_DEAL_SLIDE_FRACTION, REDUCED_FADE_MS, reducedMotion, screenChangeMs} from '../../lib/motion.ts';
 import {BEAT_MS} from '../../app/pace.svelte.ts';
+import {play} from '../../app/sound.ts';
 import {cubicIn, cubicInOut, cubicOut} from 'svelte/easing';
 import {fade, type TransitionConfig} from 'svelte/transition';
 
@@ -40,6 +41,7 @@ export function dealtFrom(
   {from, delay = 0, still = false}: {from: Point; delay?: number; still?: boolean},
 ): TransitionConfig {
   if (still) return {duration: 0};
+  play('card', {delay: delay + openingDelay()});
   if (reducedMotion.matches) return fade(node, {delay, duration: REDUCED_FADE_MS});
   const {x, y} = offsetTo(node, from);
   return {
@@ -61,9 +63,54 @@ export function tossed(node: Element, turn = 60): TransitionConfig {
     css: (t, u) => `transform: translate(${x * u * 0.5}px, ${y * u * 0.5}px) rotate(${u * turn}deg); opacity: ${t}`,
   };
 }
+/** a bet pushed out from the player's chips */
+export const BET_MS = 300;
+export function betOut(node: Element, from: Point): TransitionConfig {
+  if (screenChangeMs()) return {duration: 0};
+  if (reducedMotion.matches) return fade(node, {duration: REDUCED_FADE_MS});
+  const {x, y} = offsetTo(node, from);
+  return {
+    duration: BET_MS,
+    easing: cubicOut,
+    css: (t, u) =>
+      `transform: translate(${x * u}px, ${y * u}px) scale(${0.7 + 0.3 * t}); opacity: ${Math.min(1, t * 3)}`,
+  };
+}
+/** a folded hand slid face down into the muck, which holds it from then on */
+export const MUCK_MS = 320;
+export function mucked(node: Element, muck: Point): TransitionConfig {
+  if (reducedMotion.matches || screenChangeMs()) return fade(node, {duration: REDUCED_FADE_MS});
+  const {x, y} = offsetTo(node, muck);
+  return {
+    duration: MUCK_MS,
+    easing: cubicInOut,
+    css: (t, u) => `transform: translate(${x * u}px, ${y * u}px) rotate(${u * 150}deg) scale(${0.75 + 0.25 * t})`,
+  };
+}
+const FLOP_MS = 780;
+/** the flop: three cards put down as one pile on the first spot, turned over together, then spread; `along`: this
+    card's way from the pile to its own spot */
+export function flopSpread(
+  node: Element,
+  {from, delay, along}: {from: Point; delay: number; along: number},
+): TransitionConfig {
+  if (reducedMotion.matches) return fade(node, {delay, duration: REDUCED_FADE_MS});
+  const {x, y} = offsetTo(node, from);
+  return {
+    delay,
+    duration: FLOP_MS,
+    css: (t) => {
+      const flown = cubicOut(Math.min(1, t / 0.4));
+      const spread = cubicInOut(Math.max(0, (t - 0.62) / 0.38));
+      const at = [(x + along) * (1 - flown) - along * (1 - spread), y * (1 - flown)];
+      return `transform: translate(${at[0]}px, ${at[1]}px) scale(${0.7 + 0.3 * flown}); opacity: ${Math.min(1, flown * 4)}`;
+    },
+  };
+}
 /** the pot, or a winner's share of it, pushed over to the winner */
 export function potToWinner(node: Element, pot: Point): TransitionConfig {
   if (screenChangeMs()) return {duration: 0};
+  play('push', {delay: BEAT_MS.pay * 0.35});
   if (reducedMotion.matches) return fade(node, {duration: REDUCED_FADE_MS});
   const {x, y} = offsetTo(node, pot);
   return {duration: BEAT_MS.pay, easing: cubicInOut, css: (_, u) => `transform: translate(${x * u}px, ${y * u}px)`};

@@ -1,5 +1,15 @@
-<!-- Shared SVG art, defined once and used by every card, coaster and stamp: the four suit pips, the card back's
-     lattice. Hand-drawn paths on a 100×100 box. -->
+<!-- Shared SVG art, defined once and used by every card, coaster, stamp and chip: the four suit pips (hand-drawn paths on a
+     100×100 box), the card back's lattice, the poker chips. -->
+<script lang="ts">
+  /** clay and the spots on its rim, by value */
+  const CHIPS = {
+    1: ['#efe2c4', '#5b7480'],
+    5: ['#b8352a', '#f4ead3'],
+    25: ['#2c6b51', '#f4ead3'],
+    100: ['#403732', '#e2a93b'],
+  };
+</script>
+
 <svg class="defs" width="0" height="0" aria-hidden="true">
   <defs>
     <symbol id="suit-H" viewBox="0 0 100 100">
@@ -26,6 +36,26 @@
       <path d="M0 5h10M5 0v10" stroke="#c7493a" stroke-width="1.4" />
       <circle cx="5" cy="5" r="1.5" fill="#e9c16a" />
     </pattern>
+    <!-- a chip lying flat, seen at an angle: its rim, the spots around it, its face -->
+    {#each Object.entries(CHIPS) as [value, [clay, spots]] (value)}
+      <symbol id="chip-{value}" viewBox="0 0 24 13">
+        <path d="M.4 5v3.4a11.6 4.4 0 0 0 23.2 0V5Z" fill={clay} />
+        <path d="M2.6 7.4v3.3l3 1.1V8.7ZM9.8 9.4v3.3h4.4V9.4ZM21.4 7.4v3.3l-3 1.1V8.7Z" fill={spots} />
+        <path d="M.4 5v3.4a11.6 4.4 0 0 0 23.2 0V5a11.6 4.4 0 0 1-23.2 0Z" fill="#000" opacity=".22" />
+        <ellipse cx="12" cy="5" rx="11.6" ry="4.6" fill={clay} stroke="#000" stroke-opacity=".35" stroke-width=".5" />
+        <ellipse
+          cx="12"
+          cy="5"
+          rx="10"
+          ry="3.8"
+          fill="none"
+          stroke={spots}
+          stroke-width="2.3"
+          stroke-dasharray="3.8 3.8"
+        />
+        <ellipse cx="12" cy="5" rx="7.3" ry="2.6" fill={clay} stroke="#000" stroke-opacity=".25" stroke-width=".4" />
+      </symbol>
+    {/each}
   </defs>
 </svg>
 

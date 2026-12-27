@@ -32,3 +32,9 @@ export function showdownOrder(game: GameState): Showing[] {
       return {seat, shows};
     });
 }
+
+/** the seats that mucked once the first `turned` players have shown or mucked */
+export const muckedSeats = (game: GameState, turned: number) =>
+  showdownOrder(game)
+    .slice(0, turned)
+    .flatMap(({seat, shows}) => (shows ? [] : [seat]));

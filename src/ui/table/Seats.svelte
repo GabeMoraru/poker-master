@@ -9,6 +9,7 @@
   import {PLATE_HEIGHT_PX, type TableGeometry} from './layout.ts';
   import SeatCards from './SeatCards.svelte';
   import SeatChip from './SeatChip.svelte';
+  import YourStack from './YourStack.svelte';
 
   let {
     game,
@@ -63,6 +64,7 @@
     </button>
     <SeatChip {game} {geometry} {seat} winnings={winnings(seat)} />
   </div>
+  {#if seat === HUMAN}<YourStack amount={stack} place={geometry.yourStack} />{/if}
 {/each}
 
 <DealerButton {geometry} seat={game.button} />
