@@ -1,0 +1,309 @@
+/* The coach's words after the flop: why the pick is right, further points, and the questions Hints mode asks. Every number
+   comes from the same solve as the pick. One or two short sentences at a time; `{+ +}` and `{- -}` mark the words the card
+   prints bold (advice.ts). Pure. */
+import type {Advice, HintStep, Numbers, OptionValue} from './advice.ts';
+
+import type {BetNumbers} from './coach.ts';
+import type {Action} from './game.ts';
+import {HIGH, LOW, strengthsOn, type Weights} from './hands.ts';
+import {readHolding, type BoardTexture, type Holding} from './holding.ts';
+import {idOf} from './cards.ts';
+import type {PlayerView} from './view.ts';
+
+export interface Situation {
+  view: PlayerView;
+  /** best first */
+  options: OptionValue[];
+  isCloseCall: boolean;
+  numbers: Numbers;
+  /** the best bet or raise when it is not the pick */
+  betInstead: ({option: OptionValue} & BetNumbers) | null;
+  holding: Holding;
+  texture: BoardTexture;
+  pot: number;
+  inPosition: boolean;
+  /** still in against you */
+  opponents: number;
+  /** the most that can still go in after a call */
+  moneyBehind: number;
+  /** what they can hold now, by hand */
+  theirs: Weights;
+  own: Weights;
+}
+
+export const percent = (share: number) => `${Math.round(share * 100)}%`;
+export const dollars = (amount: number) => {
+  const rounded = Math.abs(amount) >= 10 ? Math.round(amount) : Math.round(amount * 10) / 10;
+  return `${rounded < 0 ? '-' : ''}$${Number.isInteger(rounded) ? Math.abs(rounded) : Math.abs(rounded).toFixed(2)}`;
+};
+
+/** what share of the hands is what */
+export interface Makeup {
+  strong: number;
+  topPair: number;
+  otherPairs: number;
+  draws: number;
+  air: number;
+}
+export function makeupOf(weights: Weights, board: readonly number[]): Makeup {
+  const makeup: Makeup = {strong: 0, topPair: 0, otherPairs: 0, draws: 0, air: 0};
+  let total = 0;
+  weights.forEach((weight, i) => {
+    if (!weight || board.includes(HIGH[i]) || board.includes(LOW[i])) return;
+    total += weight;
+    const {tier, outs} = readHolding([HIGH[i], LOW[i]], board);
+    const group =
+      tier === 'two pair or better'
+        ? 'strong'
+        : tier === 'top pair' || tier === 'overpair'
+          ? 'topPair'
+          : outs >= 8
+            ? 'draws'
+            : tier === 'air'
+              ? 'air'
+              : 'otherPairs';
+    makeup[group] += weight;
+  });
+  if (total) for (const group of Object.keys(makeup) as (keyof Makeup)[]) makeup[group] /= total;
+  return makeup;
+}
+
+type Words = Pick<Advice, 'why' | 'details' | 'steps'>;
+
+export function explainPostflop(situation: Situation): Words {
+  const {view, options, numbers, holding} = situation;
+  const board = view.board.map(idOf);
+  const theirs = makeupOf(situation.theirs, board);
+  const best = options[0];
+  const facing = view.legal.callAmount > 0;
+  const bets = best.action.type === 'raise';
+  const they = situation.opponents > 1 ? 'the others' : 'they';
+  const strengths = strengthsOn(board);
+  const average = (weights: Weights) => {
+    let [sum, total] = [0, 0];
+    weights.forEach((w, i) => ((sum += w * strengths[i]), (total += w)));
+    return total ? sum / total : 0.5;
+  };
+  /** above 0: your possible hands suit this board better than theirs */
+  const edge = average(situation.own) - average(situation.theirs);
+
+  const why = whyBest(situation, best, they, theirs);
+  const details: string[] = [];
+  if (best.action.type === 'raise') details.push(whySize(situation, best, theirs, edge));
+  const difference = nextBest(options);
+  if (difference) details.push(difference);
+  details.push(`What ${they} can have: ${describeMakeup(theirs)}.`);
+  if (view.street !== 'river') {
+    const spr = situation.moneyBehind / Math.max(1, situation.pot);
+    if (situation.moneyBehind > 0 && spr < 1.5)
+      details.push(
+        `Only ${dollars(situation.moneyBehind)} is left behind a ${dollars(situation.pot)} pot: one more bet decides it.`,
+      );
+    details.push(
+      situation.inPosition
+        ? 'You act last on every street, so you see what they do before you decide.'
+        : 'You act first on every street, so checking more hands protects you.',
+    );
+  }
+  if (situation.opponents > 1)
+    details.push(`${situation.opponents} opponents: someone has a real hand more often, so {-bluffs work less-}.`);
+
+  const steps: HintStep[] = [
+    {
+      question: 'What do you have right now?',
+      answer: `${capital(holding.name)}${holding.draws.length ? `, plus ${list(holding.draws)} (${holding.outs} outs)` : ''}. ${standing(numbers.equity)}`,
+      cards: holding.cards,
+    },
+  ];
+  if (facing) {
+    steps.push({
+      question: 'What price are you getting?',
+      answer: `${dollars(view.legal.callAmount)} to win ${dollars(situation.pot)}: you need to win ${percent(numbers.potOdds!)} of the time to break even.`,
+    });
+    steps.push({
+      question: 'What bets like that?',
+      answer: `${capital(they)} show up with ${describeMakeup(theirs)}. You beat that ${percent(numbers.equity ?? 0)} of the time.`,
+    });
+  } else {
+    steps.push({
+      question: 'Whose cards does this board suit?',
+      answer: `${capital(situation.texture.name)}. ${
+        Math.abs(edge) < 0.025
+          ? 'It suits both of you about equally.'
+          : edge > 0
+            ? `{+It suits your hands better+}${bets ? ', so betting is easier' : ', though this hand gains little from a bet'}.`
+            : `{-It suits theirs better-}${bets ? ', so a bet needs a good reason, and this hand has one' : ', so check more'}.`
+      }`,
+      cards: view.board,
+    });
+    const bet = best.action.type === 'raise' ? {option: best, ...(numbers as BetNumbers)} : situation.betInstead;
+    if (bet)
+      steps.push({
+        question: 'If you bet, who folds and who calls?',
+        answer: `At ${sizeName(bet.option, situation)}, about ${percent(bet.foldChance)} fold. Against the callers you win ${percent(bet.equityWhenCalled ?? 0)}.`,
+      });
+  }
+  if (best.action.type === 'raise')
+    steps.push({
+      question: facing ? 'How big should a raise be?' : 'How big should the bet be?',
+      answer: whySize(situation, best, theirs, edge),
+    });
+  return {why, details, steps};
+}
+
+function whyBest(s: Situation, best: OptionValue, they: string, theirs: Makeup): string {
+  const {numbers, holding} = s;
+  const equity = numbers.equity ?? 0;
+  const drawing = holding.outs >= 4 && holding.draws.length > 0;
+  switch (best.action.type) {
+    case 'raise': {
+      const called = numbers.equityWhenCalled ?? 0;
+      const folds = numbers.foldChance ?? 0;
+      const needed = numbers.foldsNeeded ?? 1;
+      if (called >= 0.5) return `{+Value+}: even the hands that call lose to you ${percent(called)} of the time.`;
+      if (drawing && s.view.street !== 'river')
+        return `{+Semi-bluff+}: ${percent(folds)} fold now, and ${holding.outs} outs can win it when ${they} call.`;
+      if (folds >= needed && called < 0.35)
+        return `{+Bluff+}: ${percent(folds)} fold, and it only takes ${percent(needed)} to profit.`;
+      if (s.view.street === 'river') return `{+Bluff+}: this hand rarely wins by checking, and ${percent(folds)} fold.`;
+      if (equity < 0.4)
+        return `{+Bluff+}: ${percent(folds)} fold now, and more give up when you bet again on later cards.`;
+      return `{+Bet to protect it+}: ${percent(folds)} fold hands that could still outdraw you.`;
+    }
+    case 'call': {
+      const needed = numbers.potOdds ?? 0;
+      if (percent(equity) === percent(needed))
+        return `Right at the price: you need ${percent(needed)} and win about that.`;
+      if (equity >= needed + 0.02)
+        return `{+The price is right+}: you need ${percent(needed)} and win about ${percent(equity)}.`;
+      if (drawing && s.moneyBehind > 0)
+        return `You win ${percent(equity)} against the ${percent(needed)} you need, but {+hitting wins more bets+}.`;
+      if (equity >= needed - 0.04) return `Close: you need ${percent(needed)} and win about ${percent(equity)}.`;
+      return `{+Worth staying+}: ${percent(equity)} against the ${percent(needed)} you need, but later bets and folds make up the gap.`;
+    }
+    case 'fold': {
+      const needed = numbers.potOdds ?? 0;
+      if (equity < needed && percent(equity) !== percent(needed))
+        return `{-Too expensive-}: you need ${percent(needed)} and win only ${percent(equity)}.`;
+      if (s.view.street === 'river')
+        return `Right at the price (${percent(needed)}), and {-a bet this size is rarely a bluff-}.`;
+      return `You win ${percent(equity)} if it ended here, but {-more bets are coming-} and this hand can't stand them.`;
+    }
+    case 'check': {
+      const bet = s.betInstead;
+      if (!bet) return 'Nothing to bet for here.';
+      if (equity >= 0.7 && theirs.strong + theirs.topPair < 0.35)
+        return s.view.street === 'river'
+          ? `{+Let them bluff+}: few worse hands would call, but some will bet if you check.`
+          : `{+Let them catch up+}: few hands can call now, and checking invites a bluff.`;
+      if (equity >= 0.45)
+        return (bet.equityWhenCalled ?? 0) >= 0.5
+          ? '{+Good enough to win, not to bet+}: a bet folds out the hands you beat and gets raised by the ones you do not.'
+          : `{+Good enough to win, not to bet+}: against the hands that call you win only ${percent(bet.equityWhenCalled ?? 0)}.`;
+      if (drawing && s.view.street !== 'river')
+        return `{+Take the free card+}: ${holding.outs} outs, and no bet to pay for them.`;
+      if (bet.foldChance < bet.foldsNeeded)
+        return `{-A bluff fails-}: ${percent(bet.foldChance)} would fold, and it needs ${percent(bet.foldsNeeded)}.`;
+      return `Better hands to bluff with exist; this one keeps ${percent(equity)} by checking.`;
+    }
+  }
+}
+
+function whySize(s: Situation, best: OptionValue, theirs: Makeup, edge: number): string {
+  const share = potShare(best, s);
+  const name = capital(sizeName(best, s));
+  const {texture, numbers} = s;
+  const strong = (numbers.equityWhenCalled ?? 0) >= 0.5;
+  if (best.allIn && best.action.type === 'raise')
+    return s.moneyBehind <= 1.2 * s.pot
+      ? `All in: with ${dollars(s.moneyBehind)} behind, a smaller bet would commit you anyway.`
+      : `All in: it makes every hand short of the best face its hardest choice.`;
+  if (s.view.toMatch > 0)
+    return `${name}: enough to {+charge the hands that call+} without folding out everything worse.`;
+  if (share <= 0.45)
+    return edge > 0.025
+      ? `${name}: you hold the better cards overall, so {+a cheap bet does the job+} and risks little.`
+      : `${name}: {+weaker hands still call+}, and little on ${texture.name} needs charging.`;
+  if (share <= 0.95)
+    return s.view.street !== 'river' && (theirs.draws >= 0.12 || texture.wetness >= 0.45)
+      ? `${name}: {+draws have to pay+}${theirs.draws >= 0.05 ? `. They are ${percent(theirs.draws)} of what they can have` : ''}.`
+      : `${name}: ${strong ? '{+builds the pot+} while worse pairs still call' : 'big enough that {+middling hands fold+}'}.`;
+  return strong
+    ? `${name}, more than the pot: they have few hands that beat you, so {+make the callers pay the most+}.`
+    : `${name}, more than the pot: it tells the same story as your best hands and {+folds the most+}.`;
+}
+
+/** the next option down, in dollars */
+function nextBest(options: OptionValue[]): string | null {
+  const [best, second] = options;
+  if (!second) return null;
+  const gap = best.expectedValue - second.expectedValue;
+  if (gap < 0.05) return `${capital(actionName(second))} is worth just as much.`;
+  return `Next best: ${actionName(second)}, worth ${dollars(gap)} less on average.`;
+}
+
+function potShare(option: OptionValue, s: Situation): number {
+  return option.action.type === 'raise' ? (option.action.to - s.view.toMatch) / (s.pot + s.view.legal.callAmount) : 0;
+}
+function sizeName(option: OptionValue, s: Situation): string {
+  if (option.action.type !== 'raise') return actionName(option);
+  const amount = `$${option.action.to}`;
+  if (option.allIn) return `all in for ${amount}`;
+  if (s.view.toMatch > 0) return `a raise to ${amount}`;
+  return `${amount} (${percent(option.action.to / s.pot)} of the pot)`;
+}
+const actionName = ({action, allIn}: {action: Action; allIn: boolean}) =>
+  ({
+    fold: 'folding',
+    check: 'checking',
+    call: 'calling',
+    raise: action.type === 'raise' ? (allIn ? 'going all in' : `making it $${action.to}`) : '',
+  })[action.type];
+
+const describeMakeup = (m: Makeup) => {
+  const parts: [string, number][] = [
+    ['two pair or better', m.strong],
+    ['top pair or an overpair', m.topPair],
+    ['a pair below top pair', m.otherPairs],
+    ['a strong draw', m.draws],
+    ['nothing much', m.air],
+  ];
+  return list(
+    parts
+      .filter(([, share]) => share >= 0.08)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([name, share]) => `${name} ${percent(share)}`),
+  );
+};
+const standing = (equity: number | null) =>
+  equity === null
+    ? ''
+    : equity >= 0.75
+      ? `{+Well ahead+} of what they can have (${percent(equity)}).`
+      : equity >= 0.55
+        ? `{+Ahead+} more often than not (${percent(equity)}).`
+        : equity >= 0.4
+          ? `About even with what they can have (${percent(equity)}).`
+          : `{-Behind-} most of what they can have (${percent(equity)}).`;
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const list = (items: string[]) =>
+  items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+/** what a costly move gives up, for "Sure?" */
+export function explainCost(view: PlayerView, action: Action, advice: Advice, cost: number): string {
+  const {numbers} = advice;
+  const loses = `costs about {-${dollars(cost)}-} on average`;
+  if (action.type === 'fold')
+    return numbers.equity !== null && numbers.potOdds !== null
+      ? `You win about ${percent(numbers.equity)} and only need ${percent(numbers.potOdds)}: folding ${loses}.`
+      : `This hand is good enough to play: folding ${loses}.`;
+  if (action.type === 'call')
+    return numbers.equity !== null && numbers.potOdds !== null && advice.best.type === 'fold'
+      ? `You need ${percent(numbers.potOdds)} and win about ${percent(numbers.equity)}: calling ${loses}.`
+      : `Calling ${loses} next to the coach's play.`;
+  if (action.type === 'check') return `Checking misses value here: it ${loses}.`;
+  if (advice.best.type === 'raise' && action.type === 'raise')
+    return `${action.to > advice.best.to ? 'That is too big' : 'That is too small'} here: it ${loses}.`;
+  return `${view.toMatch ? 'Raising' : 'Betting'} this hand ${loses}.`;
+}

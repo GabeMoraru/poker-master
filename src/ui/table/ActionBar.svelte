@@ -1,0 +1,206 @@
+<!-- Your moves: fold, check or call, and bet or raise, under a row that sets the bet's size (common sizes, and − and +
+     by one big blind). In Optimal mode the size starts at the coach's and its move is ringed in neon mustard. Once you
+     have folded, the bar offers to skip to the end of the hand. -->
+<script lang="ts">
+  import {BIG_BLIND, type Action, type LegalActions, type Street} from '../../model/game.ts';
+  import {popIn, pulse, rise} from '../motion.ts';
+  import {describeAction, money} from './describe.ts';
+  import {MOVE_ROW_PX, SIZE_ROW_PX} from './layout.ts';
+
+  let {
+    legal,
+    street,
+    pot,
+    toMatch,
+    limpers,
+    recommended,
+    onact,
+    onskip,
+  }: {
+    /** null when it is not your turn */
+    legal: LegalActions | null;
+    street: Street;
+    pot: number;
+    toMatch: number;
+    /** players who only called the big blind: an opening raise adds a blind for each */
+    limpers: number;
+    recommended: Action | null;
+    onact: (action: Action) => void;
+    /** set once you are out of the hand */
+    onskip: (() => void) | null;
+  } = $props();
+
+  const raise = $derived(legal?.raise ?? null);
+  const facingBet = $derived(toMatch > 0);
+  const clampTo = (to: number) => Math.min(raise!.max, Math.max(raise!.min, Math.round(to)));
+
+  const sizes = $derived.by((): {label: string; to: number}[] => {
+    if (!raise) return [];
+    const opening = street === 'preflop' && toMatch === BIG_BLIND;
+    const listed = opening
+      ? [2.5, 3, 4].map((blinds) => {
+          const to = clampTo((blinds + limpers) * BIG_BLIND);
+          return {label: money(to), to};
+        })
+      : facingBet
+        ? [2.5, 3, 4].map((times) => ({label: `${times}×`, to: clampTo(times * toMatch)}))
+        : [
+            {label: '⅓', to: clampTo(pot / 3)},
+            {label: '⅔', to: clampTo((pot * 2) / 3)},
+            {label: 'Pot', to: clampTo(pot)},
+          ];
+    const short = listed.filter(({to}, i) => to < raise.max && listed.findIndex((size) => size.to === to) === i);
+    return [...short, {label: 'All in', to: raise.max}];
+  });
+
+  /** the size you set, until the next decision */
+  let chosen = $state<number | null>(null);
+  $effect(() => {
+    void legal;
+    chosen = null;
+  });
+  const amount = $derived.by(() => {
+    if (!raise) return 0;
+    if (chosen !== null) return chosen;
+    if (recommended?.type === 'raise') return clampTo(recommended.to);
+    return sizes[Math.min(1, sizes.length - 1)].to;
+  });
+  const nudgeBy = (blinds: number) => (chosen = clampTo(amount + blinds * BIG_BLIND));
+  const isPick = (type: Action['type']) => recommended?.type === type;
+</script>
+
+{#if legal}
+  <div class="bar" in:rise={{y: 10}}>
+    {#if raise}
+      <div class="sizes" style:height="{SIZE_ROW_PX}px" role="group" aria-label="Bet size">
+        <button
+          class="step"
+          id="sizeDown"
+          aria-label="Smaller"
+          disabled={amount <= raise.min}
+          onclick={() => nudgeBy(-1)}
+        >
+          −
+        </button>
+        {#each sizes as size (size.label)}
+          <button class="size" data-to={size.to} aria-pressed={amount === size.to} onclick={() => (chosen = size.to)}>
+            {size.label}
+          </button>
+        {/each}
+        <button class="step" id="sizeUp" aria-label="Bigger" disabled={amount >= raise.max} onclick={() => nudgeBy(1)}>
+          +
+        </button>
+      </div>
+    {/if}
+    <div class="moves" style:height="{MOVE_ROW_PX}px">
+      {#if !legal.canCheck}
+        <button class={['coasterButton move', {pick: isPick('fold')}]} id="fold" onclick={() => onact({type: 'fold'})}>
+          Fold
+        </button>
+      {/if}
+      {#if legal.canCheck}
+        <button
+          class={['coasterButton move', {pick: isPick('check')}]}
+          id="check"
+          onclick={() => onact({type: 'check'})}
+        >
+          Check
+        </button>
+      {:else}
+        <button class={['coasterButton move', {pick: isPick('call')}]} id="call" onclick={() => onact({type: 'call'})}>
+          Call {money(legal.callAmount)}
+        </button>
+      {/if}
+      {#if raise}
+        <button
+          class={['coasterButton primary move wide', {pick: isPick('raise')}]}
+          id="raise"
+          data-to={amount}
+          onclick={() => onact({type: 'raise', to: amount})}
+        >
+          <span {@attach pulse(amount)}>
+            {describeAction({type: 'raise', to: amount}, {facingBet, most: raise.max}).replace('Raise to', 'Raise')}
+          </span>
+        </button>
+      {/if}
+    </div>
+  </div>
+{:else if onskip}
+  <div class="skip" in:popIn>
+    <button class="coasterButton" id="skip" onclick={onskip}>Skip to the end</button>
+  </div>
+{/if}
+
+<style>
+  .bar {
+    height: 100%;
+    padding: 0 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .sizes {
+    display: flex;
+    gap: 6px;
+  }
+  .sizes button {
+    appearance: none;
+    border: 0;
+    border-radius: 10px;
+    background: rgb(20 11 6 / 0.82);
+    box-shadow: inset 0 0 0 1px rgb(246 236 214 / 0.2);
+    color: var(--text);
+    font: 600 17px var(--font-ui);
+    transition:
+      scale var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+  .size {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    white-space: nowrap;
+  }
+  .size[aria-pressed='true'] {
+    background: var(--mustard);
+    color: var(--ink-black);
+  }
+  .step {
+    width: 44px;
+    flex: none;
+    padding: 0;
+    font-size: 24px !important;
+  }
+  .step:disabled {
+    opacity: 0.4;
+  }
+  .moves {
+    display: flex;
+    gap: 8px;
+  }
+  .move {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 6px;
+    font-size: clamp(16px, 4.8vw, 19px);
+  }
+  .move span {
+    display: inline-block;
+  }
+  .wide {
+    flex: 1.35;
+  }
+  /* the coach's move, ringed like the sign that names it */
+  .move.pick {
+    outline: 3px solid var(--neon-mustard);
+    outline-offset: 1px;
+  }
+  .skip {
+    height: 100%;
+    display: grid;
+    place-items: center;
+  }
+</style>
