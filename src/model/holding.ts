@@ -12,6 +12,7 @@ export interface Holding {
   draws: string[];
   /** cards left that complete a draw */
   outs: number;
+  outCards: Card[];
   /** the cards that make the hand, for lighting up */
   cards: Card[];
 }
@@ -26,9 +27,9 @@ export function readHolding(hole: readonly number[], board: readonly number[]): 
   const boardRanks = [...new Set(board.map(rankOf))].sort((a, b) => b - a);
   const boardCategory = categoryOf(evaluate(board));
   const [high, low] = [Math.max(...hole.map(rankOf)), Math.min(...hole.map(rankOf))];
-  const {draws, outs, cards: drawCards} = board.length < 5 ? findDraws(hole, board, category) : NO_DRAWS;
+  const {draws, outs, outCards, cards: drawCards} = board.length < 5 ? findDraws(hole, board, category) : NO_DRAWS;
   const lit = (ranks: number[]) => all.filter((card) => ranks.includes(rankOf(card))).map(cardOf);
-  const base = {draws, outs};
+  const base = {draws, outs, outCards};
 
   if (category >= 2) {
     // a pair or better that is all on the board belongs to everyone
@@ -115,7 +116,7 @@ function strongestFive(cards: readonly number[], score: number): Card[] {
   return cards.map(cardOf);
 }
 
-const NO_DRAWS = {draws: [] as string[], outs: 0, cards: [] as Card[]};
+const NO_DRAWS = {draws: [] as string[], outs: 0, outCards: [] as Card[], cards: [] as Card[]};
 function findDraws(hole: readonly number[], board: readonly number[], category: number) {
   if (category >= 4) return NO_DRAWS;
   const all = [...hole, ...board];
@@ -150,7 +151,7 @@ function findDraws(hole: readonly number[], board: readonly number[], category: 
     for (const card of rest) if (straightRanks.includes(rankOf(card))) outs.add(card);
     if (!cards.size) hole.forEach((card) => cards.add(card));
   }
-  return {draws, outs: outs.size, cards: [...cards].map(cardOf)};
+  return {draws, outs: outs.size, outCards: [...outs].map(cardOf), cards: [...cards].map(cardOf)};
 }
 
 export interface BoardTexture {

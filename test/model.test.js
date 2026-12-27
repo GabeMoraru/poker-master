@@ -129,6 +129,24 @@ test('advice is legal, ranked and whole on every street, at each table size', ()
         assert.ok(advice.why && advice.steps.length >= 2, 'words for it');
         for (const text of [advice.why, ...advice.details, ...advice.steps.map((step) => step.answer)])
           assert.doesNotMatch(text, /NaN|undefined|null|Infinity/, text);
+        const drawn = [...advice.pictures, ...advice.steps.flatMap((step) => step.picture ?? [])];
+        for (const picture of drawn) {
+          const shares = {
+            win: () => [picture.equity, picture.needed ?? 0],
+            bet: () => [picture.folds, picture.winsCalled ?? 0, picture.foldsNeeded],
+            hands: () => [Object.values(picture.makeup).reduce((sum, share) => sum + share)],
+            outs: () => (picture.cards.some((card) => [...view.hole, ...view.board].includes(card)) ? [NaN] : []),
+            range: () => picture.raise.map((raise, k) => raise + picture.stay[k]),
+          }[picture.kind]();
+          assert.ok(
+            shares.every((share) => share >= 0 && share <= 1 + 1e-6),
+            `${picture.kind}: ${shares}`,
+          );
+        }
+        // the first picture is of the pick
+        const [first] = advice.pictures;
+        assert.equal(first.kind, view.street === 'preflop' ? 'range' : advice.best.type === 'raise' ? 'bet' : 'win');
+        if (first.kind === 'bet') assert.ok(sameAction(first.action, advice.best));
         assert.equal(valueOf(advice, advice.best), advice.options[0].expectedValue);
       }
       game = applyAction(game, anyMove(game, random));
