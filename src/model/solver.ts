@@ -128,6 +128,10 @@ const COMMITTED_SHARE = 0.67;
 /** all in is weighed as a bet of its own up to this many pots */
 const ALL_IN_POTS = 2.2;
 const RUNOUTS_PER_FLOP = 96;
+/** ...and with very wide ranges, where each hand meets many others anyway, or for a rough solve (a bot's) */
+const FEWER_RUNOUTS = 56;
+const WIDE_PAIRS = 250_000;
+const ROUGH_ITERATIONS = 60;
 
 const averageOf = (node: DecisionNode, size: number, action: number, hand: number) => {
   const count = node.actions.length;
@@ -379,10 +383,15 @@ export class Solver {
       const all: number[][] = [];
       for (let i = 0; i < rest.length; i++) for (let j = i + 1; j < rest.length; j++) all.push([rest[i], rest[j]]);
       // a fixed stride prime to the count visits the runouts evenly and always the same way
-      for (let k = 0, at = 7; k < RUNOUTS_PER_FLOP; k++, at = (at + 379) % all.length) runouts.push(all[at]);
+      const rough = (this.spec.iterations ?? Infinity) < ROUGH_ITERATIONS;
+      const count = rough || counts[0] * counts[1] > WIDE_PAIRS ? FEWER_RUNOUTS : RUNOUTS_PER_FLOP;
+      for (let k = 0, at = 7; k < count; k++, at = (at + 379) % all.length) runouts.push(all[at]);
     }
     const scores = counts.map((count) => new Int32Array(count));
     const hand = new Uint8Array(7);
+    const packed = new Int32Array(counts[1]);
+    const packedCards = new Uint8Array(2 * counts[1]);
+    const packedIndex = new Int32Array(counts[1]);
     const [first, second] = [ranges[0].cards, ranges[1].cards];
     // each class's win rate on each runout: its spread over the runouts is the hand's swing
     const spread = this.sizes.map((size) => ({sum: new Float64Array(size), squares: new Float64Array(size), runs: 0}));
@@ -399,27 +408,42 @@ export class Solver {
           scores[player][i] = runout.includes(hand[0]) || runout.includes(hand[1]) ? -1 : evaluate(hand);
         }
       }
+      // the hot loop of a flop solve: theirs are packed first, so each pair costs a few reads
+      let live = 0;
+      for (let j = 0; j < counts[1]; j++) {
+        if (scores[1][j] < 0) continue;
+        packed[live] = scores[1][j];
+        packedCards[2 * live] = second[2 * j];
+        packedCards[2 * live + 1] = second[2 * j + 1];
+        packedIndex[live++] = j;
+      }
+      const [won1, met1] = [won[1], met[1]];
       for (let i = 0; i < counts[0]; i++) {
         const mine = scores[0][i];
         if (mine < 0) continue;
         const row = c0[i] * width;
         const a = first[2 * i];
         const b = first[2 * i + 1];
-        const theirScores = scores[1];
-        for (let j = 0; j < counts[1]; j++) {
-          const theirs = theirScores[j];
-          const c = second[2 * j];
-          const d = second[2 * j + 1];
-          if (theirs < 0 || a === c || a === d || b === c || b === d) continue;
-          const at = row + c1[j];
-          meetings[at]++;
+        const mass = weights0[i];
+        let myWins = 0;
+        let myMass = 0;
+        for (let k = 0; k < live; k++) {
+          const c = packedCards[2 * k];
+          const d = packedCards[2 * k + 1];
+          if (a === c || a === d || b === c || b === d) continue;
+          const j = packedIndex[k];
+          const theirs = packed[k];
+          const their = c1[j];
           const result = mine > theirs ? 1 : mine === theirs ? 0.5 : 0;
-          wins[at] += result;
-          won[0][c0[i]] += weights1[j] * result;
-          met[0][c0[i]] += weights1[j];
-          won[1][c1[j]] += weights0[i] * (1 - result);
-          met[1][c1[j]] += weights0[i];
+          meetings[row + their]++;
+          wins[row + their] += result;
+          myWins += weights1[j] * result;
+          myMass += weights1[j];
+          won1[their] += mass * (1 - result);
+          met1[their] += mass;
         }
+        won[0][c0[i]] += myWins;
+        met[0][c0[i]] += myMass;
       }
       spread.forEach((s, player) => {
         s.runs++;

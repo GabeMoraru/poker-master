@@ -67,7 +67,9 @@ export function realizedShare(equity: number, swing: number, inPosition: boolean
   // the solver's equities are off by a hair where cards block each other
   equity = Math.min(1, Math.max(0, equity));
   const table = inPosition ? TABLES.inPosition : TABLES.outOfPosition;
-  const bend = Math.min(MOST_SWING, swing);
+  // a hand that needs two good cards swings as much as a flush draw, but is hardly worth drawing with: below a gutshot's
+  // equity the swing counts for less and less
+  const bend = Math.min(MOST_SWING, swing) * Math.min(1, Math.max(0, (equity - 0.08) / 0.12));
   const share = (row: number) =>
     PLAIN * equity +
     (1 - PLAIN) * (along(table[row].steady, equity) * (1 - bend) + along(table[row].swinging, equity) * bend);

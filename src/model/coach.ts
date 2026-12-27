@@ -144,7 +144,7 @@ function advisePostflop(view: PlayerView, reads: Reads | undefined, options: Adv
   const topValue = Math.max(...values.map((option) => option.expectedValue));
   // options as good as each other: the one balanced play picks most
   const best = values
-    .filter((option) => option.expectedValue >= topValue - near / 2)
+    .filter((option) => option.expectedValue >= topValue - 2 * near)
     .reduce((a, b) => (b.frequency > a.frequency ? b : a));
   const ranked = [best, ...values.filter((o) => o !== best).sort((a, b) => b.expectedValue - a.expectedValue)];
   const isCloseCall = ranked

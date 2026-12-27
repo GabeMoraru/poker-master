@@ -193,7 +193,9 @@ function whyBest(s: Situation, best: OptionValue, they: string, theirs: Makeup):
       const bet = s.betInstead;
       if (!bet) return 'Nothing to bet for here.';
       if (equity >= 0.7 && theirs.strong + theirs.topPair < 0.35)
-        return `{+Let them catch up+}: few hands can call now, and checking invites a bluff.`;
+        return s.view.street === 'river'
+          ? `{+Let them bluff+}: few worse hands would call, but some will bet if you check.`
+          : `{+Let them catch up+}: few hands can call now, and checking invites a bluff.`;
       if (equity >= 0.45)
         return (bet.equityWhenCalled ?? 0) >= 0.5
           ? '{+Good enough to win, not to bet+}: a bet folds out the hands you beat and gets raised by the ones you do not.'
