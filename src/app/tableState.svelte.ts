@@ -59,6 +59,8 @@ export const table = $state({
   betsSwept: false,
   /** cards are still on their way: nobody is up yet */
   settling: false,
+  /** players who have shown or mucked so far at the showdown */
+  handsTurned: 0,
   /** a finished hand's pot: in the middle, on its way to the winners, theirs */
   pot: 'middle' as 'middle' | 'paying' | 'paid',
 });
@@ -77,7 +79,7 @@ function restore() {
   if (!saved?.game?.seats || saved.reads?.length !== saved.game.players || !saved.characters) return;
   Object.assign(table, saved);
   table.tabShown = !!saved.game.result;
-  if (saved.game.result) table.pot = 'paid';
+  if (saved.game.result) Object.assign(table, {pot: 'paid', handsTurned: saved.game.players});
 }
 restore();
 

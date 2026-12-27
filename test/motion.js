@@ -46,6 +46,10 @@ const playToTheEnd = (p, action) =>
         stack: document.querySelector('.you .stack').textContent,
         lit: all('.seat.winner').map((el) => el.dataset.seat),
         winnings: document.querySelector('#winnings b').textContent,
+        shown: all('.cards.shown').map((el) => el.closest('.seat').dataset.seat),
+        mucked: all('.chip.said')
+          .filter((el) => el.textContent === 'Muck')
+          .map((el) => el.closest('.seat').dataset.seat),
       });
     }
     return {
@@ -140,6 +144,9 @@ try {
   );
   const paying = frames.filter((f) => f.won.length);
   assert.ok(paying[0].ms > seenAt(5), 'the pot waits for the river');
+  const [shownAt, muckedAt] = ['shown', 'mucked'].map((what) => frames.find((f) => f[what].length)?.ms);
+  assert.equal(shownAt, undefined, 'a hand you already beat is never shown');
+  assert.ok(muckedAt > seenAt(5) && muckedAt < paying[0].ms, `it is mucked after the river: ${muckedAt}`);
   assert.deepEqual([...new Set(paying.flatMap((f) => f.won.map((won) => won.seat)))], ['0'], 'aces win it');
   const [first, last] = [paying[0].won[0].at, paying.at(-1).won[0].at];
   assert.ok(distance(first, middle) < distance(first, plates[0]), 'the pot leaves from the middle');
@@ -161,6 +168,7 @@ try {
   });
   const split = await playToTheEnd(p, {type: 'call'});
   assert.deepEqual(split.frames.at(-1).lit, ['0', '1'], 'a split pot goes to both');
+  assert.deepEqual(split.frames.at(-1).shown, ['1'], 'an equal hand is shown');
 
   await p.close();
 

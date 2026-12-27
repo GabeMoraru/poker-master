@@ -4,6 +4,7 @@ import {castCharacters} from '../model/characters.ts';
 import {applyAction, lastMoveOfStreet, newGame, nextHand, type Action, type GameState} from '../model/game.ts';
 import {randomSeed} from '../model/random.ts';
 import {noReads, updateReads} from '../model/reads.ts';
+import {showdownOrder} from '../model/showdown.ts';
 import {viewFor} from '../model/view.ts';
 import {screenChangeMs} from '../lib/motion.ts';
 import {save, STORAGE_KEYS} from '../lib/storage.ts';
@@ -62,6 +63,7 @@ function show(game: GameState) {
     table.boardBefore = 0;
     table.betsSwept = false;
     table.pot = 'middle';
+    table.handsTurned = 0;
     settleFor(BEAT_MS.deal + screenChangeMs());
   } else {
     table.boardBefore = previous.board.length;
@@ -100,8 +102,8 @@ function schedule() {
   });
   wait(settling + think, () => void move.then((action) => table.game === game && playBotMove(game, action)));
 }
-/** the end of a hand, a beat at a time: the pot goes to its winners, then the tab comes up (or waits while you look at
-    every hand) */
+/** the end of a hand, a beat at a time: at a showdown each player shows or mucks in turn, the pot goes to its winners,
+    then the tab comes up (or waits while you look at every hand) */
 function settleHand(game: GameState) {
   if (table.tabShown) return;
   if (table.pot === 'paid') {
@@ -111,8 +113,16 @@ function settleHand(game: GameState) {
     });
   }
   const paying = table.pot === 'paying';
-  const runout = game.board.length > table.boardBefore ? boardDelay(game.board.length - 1) : sweepDelay();
-  const ending = runout + (game.result!.showdown ? BEAT_MS.showdown : BEAT_MS.uncontested);
+  const runout =
+    game.board.length > table.boardBefore ? boardDelay(game.board.length - 1) + BEAT_MS.river : sweepDelay();
+  const {handsTurned} = table;
+  const hands = showdownOrder(game).length;
+  if (handsTurned < hands)
+    return wait(handsTurned ? BEAT_MS.show : runout, () => {
+      table.handsTurned++;
+      settleHand(game);
+    });
+  const ending = hands ? BEAT_MS.show + BEAT_MS.showdown : runout + BEAT_MS.uncontested;
   wait(paying ? BEAT_MS.pay : ending, () => {
     table.pot = paying ? 'paid' : 'paying';
     settleHand(game);

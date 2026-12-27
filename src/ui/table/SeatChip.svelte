@@ -3,6 +3,7 @@
   import {untrack} from 'svelte';
   import {HUMAN, table} from '../../app/tableState.svelte.ts';
   import type {GameState} from '../../model/game.ts';
+  import {muckedSeats} from '../../model/showdown.ts';
   import {play} from '../../app/sound.ts';
   import {popIn, popOut, pulse} from '../motion.ts';
   import {chipCount, chipsFor, stacked} from './chips.ts';
@@ -32,6 +33,7 @@
   const spot = $derived(geometry.seats[seat]);
   /** its last move on this street: what the chip says when it put nothing in */
   const move = $derived(game.log.findLast((action) => action.seat === seat && action.street === game.street));
+  const mucked = $derived(muckedSeats(game, table.handsTurned).includes(seat));
   const place = $derived(['chip', spot.inner, {top: spot.cardsBelow, you: seat === HUMAN}]);
   /** where its chips come from: your stack, or an opponent's plate */
   const source = $derived(seat === HUMAN ? geometry.yourStack : spot);
@@ -60,6 +62,9 @@
 {/each}
 {#if !state.bet && move && !game.result}
   <span class={[place, 'said']} in:popIn out:popOut>{WORD[move.type]}</span>
+{/if}
+{#if mucked && table.pot === 'middle'}
+  <span class={[place, 'said']} in:popIn out:popOut>Muck</span>
 {/if}
 {#if table.pot !== 'middle' && winnings}
   <span class={[place, 'won']} in:potToWinner={geometry.pot} out:popOut>

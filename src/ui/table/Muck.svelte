@@ -3,6 +3,7 @@
   import {boardDelay, BURN_MS} from '../../app/pace.svelte.ts';
   import {HUMAN, table} from '../../app/tableState.svelte.ts';
   import {BOARD_SIZE, type GameState} from '../../model/game.ts';
+  import {muckedSeats} from '../../model/showdown.ts';
   import CardBack from './CardBack.svelte';
   import {dealtFrom, MUCK_MS, tossed} from './flights.ts';
   import type {TableGeometry} from './layout.ts';
@@ -22,7 +23,10 @@
   const folded = $derived(
     showHands && game.result && table.pot === 'paid'
       ? []
-      : game.log.filter((action) => action.type === 'fold' && action.seat !== HUMAN).map((action) => action.seat),
+      : [
+          ...game.log.filter((action) => action.type === 'fold').map((action) => action.seat),
+          ...muckedSeats(game, table.handsTurned),
+        ].filter((seat) => seat !== HUMAN),
   );
   /** the board's first card of each street dealt so far: one was burned before it */
   const streets = $derived([0, BOARD_SIZE.flop, BOARD_SIZE.turn].filter((firstCard) => firstCard < game.board.length));
