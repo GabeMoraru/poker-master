@@ -28,8 +28,7 @@ Commands and layout: README. Gate: `npm run check` and `npm test` (CI runs both)
 
 ## Changing the coach
 
-Run `grade.mjs`, `check-solver.mjs`, `check-preflop.mjs` and `fuzz.mjs` in `tests/coach-check/` before and after. One
-disagreement is known: `price-nfd-overjam` (the coach gives the button more bluffs than the situation does). Do not
+Run `grade.mjs`, `check-solver.mjs`, `check-preflop.mjs` and `fuzz.mjs` in `tests/coach-check/` before and after. Do not
 change a situation to make the coach pass. A text must be true of the hand it is shown with.
 
 ## Workflow
