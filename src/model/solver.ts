@@ -187,7 +187,7 @@ export class Solver {
     const ranks = spec.board.length === 5 ? this.rankBoth(spec.board, this.frame) : null;
     const start = spec.from ?? {player: 0, put: [0, 0] as [number, number], lastRaise: spec.minBet, raises: 0};
     this.root = this.decision(start.player, start.put, start.lastRaise, start.raises, 0, ranks, false);
-    this.run(spec.iterations ?? {3: 120, 4: 50, 5: 250}[spec.board.length as 3 | 4 | 5]);
+    this.run(spec.iterations ?? {3: 120, 4: 100, 5: 250}[spec.board.length as 3 | 4 | 5]);
   }
 
   // ---- the tree
