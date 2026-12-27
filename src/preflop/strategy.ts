@@ -221,17 +221,20 @@ export function strategyFor(players: number, seat: number, stacks: number[], act
 function compute(players: number, seat: number, stacks: number[], actions: PreflopAction[]): Strategy {
   const s = situation(players, seat, stacks, actions);
   const key = keyOf(s);
-  const found = key ? [...candidates(key)].find((k) => table.has(k)) : undefined;
+  // after a small open some lines exist that a normal one never reaches: its 4-bet is already all in
+  const small = s.sizes[0] < 4 ? '-' : '';
+  const found = key ? [...candidates(key)].find((k) => table.has(k) || table.has(k + small)) : undefined;
   // an all-in is a different question from a normal raise: it is solved only as a fourth or fifth bet
   if (!found || (s.jam && !/^H?[Fp]/.test(found))) return estimate(s, stacks, actions);
-  let entry = table.get(found)!;
+  const foundKey = table.has(found) ? found : found + small;
+  let entry = table.get(foundKey)!;
   let solved = read(entry);
   let source: Source = entry.rare ? 'estimated' : found === key ? 'solved' : 'adjusted';
   const {bet, pot} = s;
-  const usual = openOf(found, entry);
+  const usual = openOf(foundKey, entry);
   const otherKey = found + (s.sizes[0] < usual ? '-' : '+');
   const other = table.get(otherKey);
-  if (other) {
+  if (other && otherKey !== foundKey) {
     // two solved opening sizes: interpolate between them, and stretch the nearer one beyond that
     const share = clamp((s.sizes[0] - usual) / (openOf(otherKey, other) - usual), 0, 1);
     solved = blend(solved, read(other), share);

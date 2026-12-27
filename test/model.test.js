@@ -254,3 +254,15 @@ test('raises are amounts players put out, as at a casino table', () => {
   assert.deepEqual([...new Set(openings(2, 'balanced', 'hard'))], [5]);
   assert.deepEqual([...new Set(openings(6, 'wild', 'medium'))].sort(), [10, 15]);
 });
+
+test('folding a hand that is barely too weak to open is called close', () => {
+  const [tens, trash] = [
+    ['TS', 'TH'],
+    ['7S', '2H'],
+  ].map((hole) => {
+    const game = dealHand({players: 9, button: 0});
+    game.seats[game.turn].hole = hole;
+    return advise(viewFor(game, game.turn));
+  });
+  assert.deepEqual([tens.best.type, tens.isCloseCall, trash.isCloseCall], ['fold', true, false]);
+});

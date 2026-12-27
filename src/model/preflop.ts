@@ -66,6 +66,7 @@ const inDollars = (text: string) =>
       (_, cost: string, pot: string) => `costs ${dollars(+cost * BIG_BLIND)} to win ${dollars(+pot * BIG_BLIND)}`,
     );
 
+const NARROW_DOLLARS = 0.25;
 export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
   const spot = spotOf(view, view.seat, view.hole);
   const solved = advisePreflop(spot);
@@ -92,6 +93,9 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
   best ??= options[0];
   const ranked = [best, ...options.filter((option) => option !== best)];
   const pot = potNow(view);
+  // an opening raise the solver never makes, but only by less than it can tell apart
+  const narrowFold = (o: OptionValue) =>
+    best!.action.type === 'fold' && o.action.type === 'raise' && o.expectedValue >= -NARROW_DOLLARS;
   const hand = CLASS_OF[handIndex(idOf(view.hole[0]), idOf(view.hole[1]))];
 
   const raises = view.log.filter((action) => action.type === 'raise');
@@ -147,7 +151,11 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
     options: ranked,
     isCloseCall: ranked
       .slice(1)
-      .some((o) => o.frequency > 0.05 && o.expectedValue >= best!.expectedValue - closeCall(pot)),
+      .some(
+        (o) =>
+          (o.frequency > 0.05 || (view.toMatch === BIG_BLIND && narrowFold(o))) &&
+          o.expectedValue >= best!.expectedValue - closeCall(pot),
+      ),
     why: inDollars(solved.reason),
     details: [`${solved.label}.`, ...solved.details.map(inDollars)],
     steps,
@@ -177,7 +185,7 @@ function suitedness(hole: readonly Card[]): string {
 const FEWEST_HANDS = 15;
 const NOTABLE = 1.5;
 /** how often a balanced player raises before the flop, by table size (measured: tools/simulate.mjs) */
-export const TYPICAL_RAISES: Record<number, number> = {2: 0.55, 6: 0.19, 9: 0.13};
+export const TYPICAL_RAISES: Record<number, number> = {2: 0.5, 6: 0.13, 9: 0.1};
 
 /** the better reply to someone who raises far more, or far less, than balanced play does */
 function exploitRaiser(
