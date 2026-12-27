@@ -6,7 +6,7 @@
   import {coach} from '../../app/coach.svelte.ts';
   import {settings} from '../../app/settings.svelte.ts';
   import {continueAfterHand, doneViewingHands, skipToEnd} from '../../app/table.svelte.ts';
-  import {HUMAN, table, youAreIn, yourTurn} from '../../app/tableState.svelte.ts';
+  import {HUMAN, mostYouCanPutIn, table, youAreIn, yourTurn} from '../../app/tableState.svelte.ts';
   import {openNotesOn, openSheet} from '../../app/ui.svelte.ts';
   import {act, dismissNudge} from '../../app/yourMove.svelte.ts';
   import ActionBar from '../table/ActionBar.svelte';
@@ -56,7 +56,6 @@
   const pot = $derived(potSize(game));
   /** your winnings this game: a hand counts once its pot is paid */
   const yourWinnings = $derived(game.net[HUMAN] - (table.pot === 'paid' ? 0 : (game.result?.net[HUMAN] ?? 0)));
-  const you = $derived(game.seats[HUMAN]);
   const legal = $derived(yourTurn() ? legalActions(game) : null);
   const advice = $derived(legal ? coach.advice : null);
   const limpers = $derived(game.log.filter((action) => action.street === 'preflop' && action.type === 'call').length);
@@ -104,7 +103,7 @@
       mode={settings.learning}
       nudge={table.nudge}
       {compact}
-      spot={{facingBet: game.toMatch > 0, most: you.stack + you.bet}}
+      spot={{facingBet: game.toMatch > 0, most: mostYouCanPutIn(game)}}
       {pot}
       onconfirm={() => table.nudge && act(table.nudge.action, {confirmed: true})}
       ondismiss={dismissNudge}

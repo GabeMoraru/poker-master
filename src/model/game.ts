@@ -1,12 +1,13 @@
 /* No-limit hold'em, one hand at a time: a state machine whose states are plain JSON (saved as they are). Seats go
-   clockwise from 0 (you). Money is whole dollars. Every hand starts with the same stacks (STACK): winnings are kept in
-   `net`, so the coach's 100-big-blind strategy always fits. Illegal actions throw. Pure. */
+   clockwise from 0 (you). Money is whole dollars. Chips carry over from hand to hand, and anyone
+   below STACK buys back up to it; `net` keeps the winnings. Illegal actions throw. Pure. */
 import {DECK, idOf, type Card} from './cards.ts';
 import {evaluate} from './evaluate.ts';
 import {makeRandom, nextRandom, shuffled} from './random.ts';
 
 export const SMALL_BLIND = 1;
 export const BIG_BLIND = 2;
+/** the buy-in */
 export const STACK = 200;
 export const TABLE_SIZES = [2, 6, 9] as const;
 
@@ -157,6 +158,7 @@ export function nextHand(state: GameState): GameState {
     handNumber: state.handNumber + 1,
     net: state.net,
     randomState: state.randomState,
+    stacks: state.seats.map((seat) => Math.max(STACK, seat.stack)),
   });
 }
 
@@ -172,7 +174,7 @@ export interface LegalActions {
   canCheck: boolean;
   /** chips a call adds (all the seat has, when it can't cover the bet); 0 when there is nothing to call */
   callAmount: number;
-  /** raise limits as totals on this street; null when the seat may not raise */
+  /** raise limits as totals on this street, the most being all in (or all that anyone can call); null when the seat may not raise */
   raise: {min: number; max: number} | null;
 }
 type Bettable = Pick<GameState, 'turn' | 'toMatch' | 'lastRaiseSize' | 'raises'> & {
@@ -182,11 +184,15 @@ export function legalActions(state: Bettable): LegalActions {
   if (state.turn === null) return {canFold: false, canCheck: false, callAmount: 0, raise: null};
   const seat = state.seats[state.turn];
   const owed = state.toMatch - seat.bet;
-  const max = seat.bet + seat.stack;
-  // an all-in short of a full raise does not reopen the betting to a seat that has already acted
+  // more than anyone still in can call would only come back
+  const max = Math.min(
+    seat.bet + seat.stack,
+    Math.max(...state.seats.map((other, i) => (i === state.turn || other.folded ? 0 : other.bet + other.stack))),
+  );
+  // all-ins short of a full raise reopen the betting to a seat that has already acted only once they add up to one
   const mayRaise =
     max > state.toMatch &&
-    seat.actedAtRaise !== state.raises &&
+    (seat.actedAtRaise === null || owed >= state.lastRaiseSize) &&
     state.seats.some((other, index) => index !== state.turn && !other.folded && other.stack > 0);
   return {
     canFold: owed > 0,

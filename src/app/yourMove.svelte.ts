@@ -8,7 +8,7 @@ import {coach} from './coach.svelte.ts';
 import {settings} from './settings.svelte.ts';
 import {recordDecision} from './stats.svelte.ts';
 import {commit} from './table.svelte.ts';
-import {HUMAN, table, yourTurn} from './tableState.svelte.ts';
+import {HUMAN, mostYouCanPutIn, table, yourTurn} from './tableState.svelte.ts';
 import {askCoach} from './thinker.ts';
 
 /** a move the coach thinks costs this share of the pot (and dollars) or more gets a "Sure?" in Hints mode */
@@ -69,7 +69,7 @@ function play(game: GameState, action: Action, cost?: number) {
       cost,
       good,
       facingBet: game.toMatch > 0,
-      most: game.seats[HUMAN].stack + game.seats[HUMAN].bet,
+      most: mostYouCanPutIn(game),
     });
   }
   table.nudge = null;

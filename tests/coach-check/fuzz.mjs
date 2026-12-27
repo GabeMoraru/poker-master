@@ -3,7 +3,7 @@
 import process from 'node:process';
 import {onEveryCore} from './cores.mjs';
 import {equity} from './equity.mjs';
-import {applyAction, dealHand, legalActions} from '../../src/model/game.ts';
+import {applyAction, dealHand, legalActions, STACK} from '../../src/model/game.ts';
 import {viewFor} from '../../src/model/view.ts';
 import {advise} from '../../src/model/coach.ts';
 import {noReads} from '../../src/model/reads.ts';
@@ -25,7 +25,12 @@ function playHand(seed) {
     slowest = 0;
   const dice = makeDice(seed);
   const players = [2, 6, 9][seed % 3];
-  let state = dealHand({players, button: Math.floor(dice() * players), randomState: seed});
+  // in half of the hands some players have won chips and sit deeper than the buy-in
+  const luck = makeDice(seed + 1e6);
+  const stacks = Array.from({length: players}, () =>
+    seed % 2 && luck() < 0.5 ? Math.round(STACK * (1 + 4 * luck())) : STACK,
+  );
+  let state = dealHand({players, button: Math.floor(dice() * players), randomState: seed, stacks});
   const path = [];
   while (state.turn !== null && !(preflopOnly && state.street !== 'preflop')) {
     const seat = state.turn;

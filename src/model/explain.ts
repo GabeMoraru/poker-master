@@ -97,7 +97,7 @@ export function explainPostflop(situation: Situation): Words {
     const spr = situation.moneyBehind / Math.max(1, situation.pot);
     if (situation.moneyBehind > 0 && spr < 1.5)
       details.push(
-        `Only ${dollars(situation.moneyBehind)} is left behind a ${dollars(situation.pot)} pot: one more bet decides it.`,
+        `Only ${dollars(situation.moneyBehind)} is left to play for in a ${dollars(situation.pot)} pot: one more bet decides it.`,
       );
     details.push(
       situation.inPosition
@@ -216,7 +216,7 @@ function whySize(s: Situation, best: OptionValue, theirs: Makeup, edge: number):
   const strong = (numbers.equityWhenCalled ?? 0) >= 0.5;
   if (best.allIn && best.action.type === 'raise')
     return s.moneyBehind <= 1.2 * s.pot
-      ? `All in: with ${dollars(s.moneyBehind)} behind, a smaller bet would commit you anyway.`
+      ? `All in: with ${dollars(s.moneyBehind)} left to play for, a smaller bet would commit you anyway.`
       : `All in: it makes every hand short of the best face its hardest choice.`;
   if (s.view.toMatch > 0)
     return `${name}: enough to {+charge the hands that call+} without folding out everything worse.`;
