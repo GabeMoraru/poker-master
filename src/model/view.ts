@@ -1,6 +1,13 @@
 /* What one seat can know. The bots and the coach decide from a PlayerView only, so no one peeks (test/model.js). Pure. */
 import type {Card} from './cards.ts';
-import {legalActions, type GameState, type LegalActions, type LoggedAction, type SeatState, type Street} from './game.ts';
+import {
+  legalActions,
+  type GameState,
+  type LegalActions,
+  type LoggedAction,
+  type SeatState,
+  type Street,
+} from './game.ts';
 
 export type PublicSeat = Omit<SeatState, 'hole'>;
 

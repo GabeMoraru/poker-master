@@ -80,8 +80,7 @@ export interface GameState {
 }
 
 export const smallBlindSeat = (players: number, button: number) => (players === 2 ? button : (button + 1) % players);
-export const bigBlindSeat = (players: number, button: number) =>
-  (smallBlindSeat(players, button) + 1) % players;
+export const bigBlindSeat = (players: number, button: number) => (smallBlindSeat(players, button) + 1) % players;
 export const potSize = (state: Pick<GameState, 'seats'>) => state.seats.reduce((sum, seat) => sum + seat.total, 0);
 
 /** what a fixed hand needs: the test bench deals known cards this way */
@@ -274,9 +273,7 @@ function advance(state: GameState, from: number) {
 }
 
 function returnUncalledBet(state: GameState) {
-  const [top, second] = state.seats
-    .map((seat, index) => ({index, bet: seat.bet}))
-    .sort((a, b) => b.bet - a.bet);
+  const [top, second] = state.seats.map((seat, index) => ({index, bet: seat.bet})).sort((a, b) => b.bet - a.bet);
   const extra = top.bet - second.bet;
   if (extra <= 0) return;
   const seat = state.seats[top.index];
@@ -290,9 +287,7 @@ function finish(state: GameState, showdown: boolean) {
   returnUncalledBet(state);
   const {seats, players} = state;
   const board = state.board.map(idOf);
-  const scores = seats.map((seat) =>
-    seat.folded ? -1 : showdown ? evaluate([...seat.hole.map(idOf), ...board]) : 0,
-  );
+  const scores = seats.map((seat) => (seat.folded ? -1 : showdown ? evaluate([...seat.hole.map(idOf), ...board]) : 0));
   const pots: Pot[] = [];
   const won = seats.map(() => 0);
   let floor = 0;
