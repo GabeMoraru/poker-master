@@ -113,6 +113,42 @@ try {
         });
         await p.locator('#barTab').waitFor();
         await look(`${players} players, the tab`);
+        // every hand open, the folded ones too
+        for (const learning of ['off', 'optimal']) {
+          await p.evaluate(
+            ({players, learning}) => {
+              T.leaveTable();
+              Object.assign(T.settings, {learning, showHands: true});
+              T.startNewGame(players);
+              T.leaveTable();
+              let game = JSON.parse(JSON.stringify(T.table.game));
+              while (!game.result) game = T.applyAction(game, {type: 'fold'});
+              Object.assign(T.table, {game, pot: 'middle'});
+              T.openTable();
+            },
+            {players, learning},
+          );
+          await p.locator('#continue').waitFor();
+          await look(`${players} players, ${learning}, every hand open`);
+          const open = () => p.locator('.seat .card [data-card]').count();
+          if ((await open()) !== 2 * (players - 1)) problems.push(`${players} players: not every hand is open`);
+          const covered = await p.evaluate(() => {
+            const cards = [...document.querySelectorAll('.seat .cards')].map((el) => el.getBoundingClientRect());
+            return cards.some((a, i) =>
+              cards.some(
+                (b, j) => i < j && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
+              ),
+            );
+          });
+          if (covered)
+            problems.push(`${width}×${height}, ${players} players, ${learning}: open hands cover each other`);
+          await p.locator('#continue').tap();
+          await p.locator('#barTab').waitFor();
+          await look(`${players} players, ${learning}, every hand open under the tab`);
+          await p.evaluate(() => (T.settings.showHands = false));
+          await p.waitForTimeout(350);
+          if (await open()) problems.push(`${players} players: hands stay open with the setting off`);
+        }
         for (const learning of ['off', 'hints', 'optimal']) {
           // to the first decision with a board, nobody folding before it
           await p.evaluate(

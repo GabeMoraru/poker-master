@@ -99,6 +99,8 @@ export const table = $state({
   difficulty: 'medium' as Difficulty,
   /** the finished hand's tab is up */
   tabShown: false,
+  /** every hand lies open; the tab waits until you continue */
+  viewingHands: false,
   skipping: false,
   nudge: null as Nudge | null,
   moves: [] as ReviewedMove[],
@@ -190,6 +192,7 @@ function show(game: GameState) {
   table.game = game;
   if (previous?.handNumber !== game.handNumber || !previous) {
     table.tabShown = false;
+    table.viewingHands = false;
     table.skipping = false;
     table.moves = [];
     table.dealsSoFar++;
@@ -247,10 +250,16 @@ function schedule() {
   });
   wait(settling + think, () => void move.then((action) => table.game === game && playBotMove(game, action)));
 }
-/** the end of a hand, a beat at a time: the pot goes to its winners, then the tab comes up */
+/** the end of a hand, a beat at a time: the pot goes to its winners, then the tab comes up (or waits while you look at
+    every hand) */
 function settleHand(game: GameState) {
   if (table.tabShown) return;
-  if (table.pot === 'paid') return wait(BEAT_MS.paid, () => (table.tabShown = true));
+  if (table.pot === 'paid') {
+    return wait(BEAT_MS.paid, () => {
+      if (settings.showHands) table.viewingHands = true;
+      else table.tabShown = true;
+    });
+  }
   const paying = table.pot === 'paying';
   const runout = game.board.length > table.boardBefore ? boardDelay(game.board.length - 1) : sweepDelay();
   const ending = runout + (game.result!.showdown ? BEAT_MS.showdown : BEAT_MS.uncontested);
@@ -358,6 +367,8 @@ export function startNewGame(seed = randomSeed()) {
   table.characters = castCharacters(settings.players, settings.difficulty, seed);
   commit(newGame(settings.players, seed));
 }
+/** done looking at everyone's cards: on to the tab */
+export const doneViewingHands = () => (table.tabShown = true);
 /** after the tab: deal the next hand */
 export function continueAfterHand() {
   if (!table.game?.result) return;

@@ -1,4 +1,5 @@
-<!-- Every seat's plate on the rail: name, chips behind, its two cards (turned over at the showdown), and what it
+<!-- Every seat's plate on the rail: name, chips behind, its two cards (turned over at the showdown, or all of them after
+     the hand if you chose so), and what it
      put in on this street (or won) as a chip on the plate's inner corner. The dealer button slides from seat to seat. A tap on a plate opens the coach's notes
      on that player. -->
 <script lang="ts">
@@ -16,6 +17,7 @@
     dealKey,
     dealtHere,
     pot,
+    showHands,
     onseat,
   }: {
     game: GameState;
@@ -23,6 +25,8 @@
     dealKey: number;
     dealtHere: boolean;
     pot: 'middle' | 'paying' | 'paid';
+    /** once the pot is paid every hand turns over, folded ones too */
+    showHands: boolean;
     onseat: (seat: number) => void;
   } = $props();
 
@@ -30,7 +34,8 @@
   /** a seat's last move on this street: what its chip says when it put nothing in */
   const lastMove = (seat: number, street: Street) =>
     game.log.findLast((action) => action.seat === seat && action.street === street);
-  const showsCards = (seat: number) => !!game.result?.showdown && !game.seats[seat].folded;
+  const allShown = $derived(showHands && !!game.result && pot === 'paid');
+  const showsCards = (seat: number) => allShown || (!!game.result?.showdown && !game.seats[seat].folded);
   /** what a seat takes out of the pot */
   const winnings = (seat: number) => (game.result ? game.result.net[seat] + game.seats[seat].total : 0);
   const dealerSpot = $derived(geometry.seats[game.button]);
@@ -61,12 +66,16 @@
     style:height="{PLATE_HEIGHT_PX}px"
   >
     <!-- lists of one: a new deal or street swaps the block, and the old one leaves by itself -->
-    {#each seat !== 0 && !state.folded ? [dealKey] : [] as key (key)}
+    {#each seat !== 0 && (!state.folded || allShown) ? [dealKey] : [] as key (key)}
       <div class={['cards', {shown: showsCards(seat)}]} style:--turn-delay="{sweepDelay()}ms" out:tossed>
         {#each state.hole as card, i (i)}
           <div
             class="card"
-            in:dealtFrom|global={{from: geometry.pot, delay: dealDelay(seat, i, game), still: !dealtHere}}
+            in:dealtFrom|global={{
+              from: geometry.pot,
+              delay: state.folded ? 0 : dealDelay(seat, i, game),
+              still: !dealtHere,
+            }}
           >
             <TurnedCard card={showsCards(seat) ? card : null} delay={sweepDelay() + i * 90} still={!dealtHere} />
           </div>
