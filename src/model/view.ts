@@ -44,3 +44,6 @@ export function viewFor(state: GameState, seat: number): PlayerView {
     legal: legalActions(state),
   };
 }
+
+/** everything put in so far */
+export const potNow = (view: Pick<PlayerView, 'seats'>) => view.seats.reduce((sum, seat) => sum + seat.total, 0);

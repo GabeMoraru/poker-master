@@ -134,7 +134,7 @@ export function valueOf(advice: Advice, action: Action): number | null {
   const above = sizes.findIndex((size) => size.to > action.to);
   if (above === 0) return sizes[0].value;
   // shortcut: past the biggest size weighed, each extra dollar is taken to cost 5 cents; after the flop the app asks for
-  // the real value instead (AdviseOptions.alsoTo), so this only judges oversized raises before it
+  // the real value instead (WeighOptions.alsoTo), so this only judges oversized raises before it
   if (above < 0) return sizes.at(-1)!.value - 0.05 * (action.to - sizes.at(-1)!.to);
   const [low, high] = [sizes[above - 1], sizes[above]];
   return low.value + ((high.value - low.value) * (action.to - low.to)) / (high.to - low.to);
