@@ -15,7 +15,7 @@
     geometry,
     dealKey,
     onseat,
-  }: {game: GameState; geometry: TableGeometry; dealKey: number; onseat: () => void} = $props();
+  }: {game: GameState; geometry: TableGeometry; dealKey: number; onseat: (seat: number) => void} = $props();
 
   const WORD: Record<string, string> = {fold: 'Fold', check: 'Check', call: 'Call', raise: 'Raise'};
   /** a seat's last move on this street: what its chip says when it put nothing in */
@@ -61,11 +61,13 @@
     {/if}
     <button
       class="plate"
-      onclick={onseat}
+      onclick={() => onseat(seat)}
       aria-label="{SEAT_NAMES[seat]}, {money(state.stack)}{state.folded ? ', folded' : ''}"
     >
       <span class="name">{SEAT_NAMES[seat]}<i>{positionName(seat, game.button, game.players)}</i></span>
-      <span class="stack" {@attach pulse(state.stack)}>{state.stack ? money(state.stack) : 'All in'}</span>
+      <span class="stack" {@attach pulse(state.stack)}>
+        {state.stack || game.result ? money(state.stack) : 'All in'}
+      </span>
     </button>
     {#if game.button === seat}<span class="dealer" aria-label="dealer button" in:popIn>D</span>{/if}
     {#if state.bet && !game.result}
@@ -175,8 +177,16 @@
     width: 64px;
     z-index: 3;
   }
+  .cards.shown {
+    left: 0;
+    translate: none;
+  }
+  .left .cards.shown {
+    left: auto;
+    right: 0;
+  }
   .top .cards.shown {
-    top: 33px;
+    top: 34px;
   }
   .shown .card {
     width: 31px;
@@ -225,6 +235,13 @@
     right: auto;
     left: -16px;
   }
+  /* top plates stand side by side: their bets hang under them, clear of each other */
+  .top .chip {
+    bottom: -18px;
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+  }
   /* your bet sits over your plate, clear of your cards */
   .you .chip {
     bottom: auto;
@@ -243,5 +260,24 @@
     padding: 0 7px;
     color: var(--text-dim);
     font-weight: 600;
+  }
+  /* a short screen: the cards stay clear of the plate above, face down or turned over */
+  @media (max-height: 700px) {
+    .cards {
+      top: -8px;
+    }
+    /* and over the outer end of the plate, clear of the bet before it */
+    .left:not(.top) .cards {
+      left: auto;
+      right: 2px;
+      translate: none;
+    }
+    .cards.shown {
+      top: -30px;
+      width: 52px;
+    }
+    .shown .card {
+      width: 25px;
+    }
   }
 </style>

@@ -4,7 +4,7 @@ Svelte 5 (runes; class objects, `{@attach}`, no `class:`/`use:`/`{@const}`) + st
 owner's Euchre Master, whose `DESIGN.md` and `PRODUCT.md` define the look (retro Midwest tavern) shared here.
 
 **Audience: iPhone users only**, running the app from its Home Screen icon (standalone). Design, test and fix for that
-first (320×568, 390×844, 440×956, with 2, 6 and 9 players: `test/mobile.js`). Keep UI text short and plain.
+first (320×568, 375×667, 390×844, 440×956, with 2, 6 and 9 players: `test/mobile.js`). Keep UI text short and plain.
 
 Commands and layout: README. Gate: `npm run check` and `npm test` (CI runs both).
 

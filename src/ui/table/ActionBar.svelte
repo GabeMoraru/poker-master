@@ -185,7 +185,12 @@
     min-width: 0;
     height: 100%;
     padding: 0 6px;
+    letter-spacing: 0;
     font-size: clamp(16px, 4.8vw, 19px);
+  }
+  /* the shortest word gives its room to the amounts */
+  #fold {
+    flex: 0.8;
   }
   .move span {
     display: inline-block;

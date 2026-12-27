@@ -34,7 +34,7 @@ export interface Situation {
 export const percent = (share: number) => `${Math.round(share * 100)}%`;
 export const dollars = (amount: number) => {
   const rounded = Math.abs(amount) >= 10 ? Math.round(amount) : Math.round(amount * 10) / 10;
-  return `${rounded < 0 ? '-' : ''}$${Number.isInteger(rounded) ? Math.abs(rounded) : Math.abs(rounded).toFixed(2)}`;
+  return `${rounded < 0 ? '-' : ''}$${Number.isInteger(rounded) ? Math.abs(rounded).toLocaleString('en-US') : Math.abs(rounded).toFixed(2)}`;
 };
 
 /** what share of the hands is what */

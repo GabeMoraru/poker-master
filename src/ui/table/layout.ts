@@ -26,7 +26,7 @@ export interface SeatSpot {
 export interface TableGeometry {
   width: number;
   height: number;
-  felt: {left: number; top: number; width: number; height: number};
+  felt: {left: number; top: number; width: number; height: number; radius: number};
   plateWidth: number;
   /** by seat; 0 is you */
   seats: SeatSpot[];
@@ -40,8 +40,16 @@ export interface TableGeometry {
 }
 
 const clamp = (min: number, value: number, max: number) => Math.min(max, Math.max(min, value));
-/** the opponents sit on this arc of the rail, measured from your seat: they never crowd your cards */
-const FIRST_SEAT_DEGREES = 54;
+/** from a plate's center: up to the top of its cards, and down to the foot of its bet */
+const PLATE_REACH_UP_PX = 33;
+const PLATE_REACH_DOWN_PX = 28;
+/** a bet under a plate at the top of the table reaches lower */
+const TOP_PLATE_REACH_DOWN_PX = 36;
+/** how far a side plate's bet reaches in past the plate */
+const BET_REACH_PX = 16;
+const EDGE_PX = 6;
+const POT_HEIGHT_PX = 24;
+const POT_GAP_PX = 5;
 
 /** `coachShown`: the coach's card needs room under the felt (Hints, Optimal); with the coach off the felt grows into it */
 export function tableGeometry(
@@ -54,53 +62,70 @@ export function tableGeometry(
 ): TableGeometry {
   const top = safeTop + HEADER_PX;
   const barTop = height - Math.max(safeBottom, 10) - BAR_PX;
-  const coachRoom = coachShown ? clamp(134, (barTop - top) * 0.42, 260) : 0;
+  const coachRoom = coachShown ? clamp(142, (barTop - top) * 0.42, 260) : 0;
   const tableBottom = barTop - coachRoom - 8;
   const tableHeight = tableBottom - top;
+  const small = tableHeight < 300;
 
   const holeWidth = Math.round(clamp(44, Math.min(width * 0.17, tableHeight * 0.19), 80));
   const holeHeight = holeWidth * 1.4;
   const plateWidth = Math.round(players > 6 ? clamp(58, width * 0.18, 76) : clamp(68, width * 0.22, 92));
 
   // the plates sit on the rail, the top ones' cards peeking over it
-  const railTop = top + 34;
+  const railTop = top + PLATE_REACH_UP_PX;
   const railBottom = tableBottom - holeHeight * 0.5;
-  const rx = width / 2 - plateWidth / 2 - 6;
+  const rx = width / 2 - plateWidth / 2 - EDGE_PX;
   const ry = Math.min((railBottom - railTop) / 2, rx * 1.5);
   const cx = width / 2;
   const cy = (railTop + railBottom) / 2;
+  const topY = cy - ry;
+  const holeTop = cy + ry - holeHeight / 2;
 
-  const opponents = players - 1;
+  // the lowest side plates and their bets clear your plate and the bet over it
+  const lowY = holeTop + holeHeight - 80;
+  const cornerY = topY + (small ? 10 : 20);
+  const upperY = players > 6 ? (cornerY + lowY) / 2 : topY + (lowY - topY) * (small ? 0.15 : 0.32);
+  const edgeX = EDGE_PX + plateWidth / 2;
+  const topGap = (width - 2 * edgeX) / 3;
+  // the left half of the table from your left hand up; the right half mirrors it
+  const leftSide = players === 2 ? [] : [lowY, upperY].map((y) => ({x: edgeX, y, cardsBelow: false}));
+  if (players > 6)
+    leftSide.push({x: edgeX, y: cornerY, cardsBelow: false}, {x: edgeX + topGap, y: topY, cardsBelow: true});
   const seats: SeatSpot[] = [
-    {x: cx - holeWidth - 12 - plateWidth / 2, y: cy + ry + holeHeight * 0.5 - 18, inner: 'right', cardsBelow: false},
+    {
+      x: cx - holeWidth - 12 - plateWidth / 2,
+      y: holeTop + holeHeight - PLATE_HEIGHT_PX / 2,
+      inner: 'right',
+      cardsBelow: false,
+    },
+    ...leftSide.map((spot) => ({...spot, inner: 'right' as const})),
+    ...(players > 6 ? [] : [{x: cx, y: topY, inner: 'right' as const, cardsBelow: true}]),
+    ...leftSide.toReversed().map((spot) => ({...spot, x: width - spot.x, inner: 'left' as const})),
   ];
-  for (let k = 0; k < opponents; k++) {
-    const degrees = opponents === 1 ? 180 : FIRST_SEAT_DEGREES + ((360 - 2 * FIRST_SEAT_DEGREES) * k) / (opponents - 1);
-    const angle = (degrees * Math.PI) / 180;
-    const x = cx - rx * Math.sin(angle);
-    seats.push({
-      x,
-      y: cy + ry * Math.cos(angle),
-      inner: x > cx + 1 ? 'left' : 'right',
-      cardsBelow: Math.cos(angle) < -0.75,
-    });
-  }
 
-  // nine players leave the board the width between the side plates and their bets; so does a short screen
-  const small = tableHeight < 300;
-  const boardRoom = players > 6 || (small && players > 2) ? width - 2 * (plateWidth + 6) - 40 : width * 0.72;
-  const boardWidth = Math.round(clamp(24, Math.min((boardRoom - 16) / 5, tableHeight * 0.135), 58));
+  // the board takes the width between the side plates' cards where it fits between the two rows of them, and else
+  // the width between their bets; the pot and the board sit midway between the top plates and your cards
+  const cardWidth = (room: number) => Math.round(clamp(24, Math.min((room - 16) / 5, tableHeight * 0.135), 58));
+  const wide = cardWidth(width - 2 * (EDGE_PX + 66));
+  // under the upper row's bets, and leaving the pot room under the top plate's
+  const rowTop = Math.max(upperY + PLATE_REACH_DOWN_PX, topY + TOP_PLATE_REACH_DOWN_PX + POT_HEIGHT_PX + POT_GAP_PX);
+  const rowBottom = lowY - PLATE_REACH_UP_PX;
+  const betweenRows = players === 6 && rowBottom - rowTop >= wide * 1.4;
+  const boardWidth =
+    players === 2 || betweenRows ? wide : cardWidth(width - 2 * (EDGE_PX + plateWidth + BET_REACH_PX + 2));
   const boardHeight = boardWidth * 1.4;
-  const boardY = cy + (!small ? 10 : players > 6 ? 0 : 6);
+  const boardY = betweenRows
+    ? (rowTop + rowBottom) / 2
+    : (topY + TOP_PLATE_REACH_DOWN_PX + holeTop + POT_HEIGHT_PX + POT_GAP_PX) / 2;
   return {
     width,
     height,
-    felt: {left: cx - rx - 4, top: cy - ry, width: 2 * rx + 8, height: 2 * ry},
+    felt: {left: cx - rx - 4, top: topY, width: 2 * rx + 8, height: 2 * ry, radius: Math.min(ry, rx * 0.8)},
     plateWidth,
     seats,
     hole: {x: cx, y: cy + ry, width: holeWidth},
     board: {x: cx, y: boardY, width: boardWidth},
-    pot: {x: cx, y: boardY - boardHeight / 2 - 17},
+    pot: {x: cx, y: boardY - boardHeight / 2 - POT_GAP_PX - POT_HEIGHT_PX / 2},
     coachTop: tableBottom + 8,
     coachBottom: barTop - 8,
     barTop,
