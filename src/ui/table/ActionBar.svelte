@@ -42,9 +42,9 @@
   const clampTo = (to: number) => Math.min(raise!.max, Math.max(raise!.min, to));
   const chipsTo = (to: number) => clampTo(roundToChips(to, raise!.min));
 
+  const opening = $derived(street === 'preflop' && toMatch === BIG_BLIND);
   const sizes = $derived.by((): {label: string; to: number}[] => {
     if (!raise) return [];
-    const opening = street === 'preflop' && toMatch === BIG_BLIND;
     const listed = opening
       ? (players === 2 ? [2.5, 3, 4] : [5, 6, 7.5]).map((blinds) => {
           const to = chipsTo((blinds + limpers) * BIG_BLIND);
@@ -71,7 +71,7 @@
     if (!raise) return 0;
     if (chosen !== null) return chosen;
     if (recommended?.type === 'raise') return clampTo(recommended.to);
-    return sizes[Math.min(1, sizes.length - 1)].to;
+    return sizes[Math.min(opening ? 0 : 1, sizes.length - 1)].to;
   });
   const nudge = (direction: 1 | -1) => (chosen = clampTo(nextChips(amount, direction)));
   const isPick = (type: Action['type']) => recommended?.type === type;
