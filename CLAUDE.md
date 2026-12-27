@@ -17,13 +17,16 @@ In a Playwright test wait with `settle(p)` or for a state, never a fixed time: o
 - `model/` is pure (no runes or DOM) and runs straight in Node: erasable TS only, `.ts` extensions in imports.
   - `game.ts`: the state machine, plain JSON, saved as-is. Illegal actions throw. Seat 0 is you.
   - `view.ts`: what one seat may know. Bots and coach take a `PlayerView` only: fairness is a product promise.
-  - `coach.ts` (`advise`) is the way in: preflop from `preflop.ts`, else `ranges.ts` (who holds what), `solver.ts` (CFR for
-    this street), `realize.ts` (what equity earns later; from `tools/calibrate-realization.mjs`), then `explain.ts` (words)
-    and `reads.ts` (habits). `advice.ts` is the contract with the UI. Deterministic per view.
-  - The page itself never imports `coach.ts` or `bots.ts` (only the worker does): they bring 720 KB of preflop strategy with
-    them. What both need is in `advice.ts` and `characters.ts`.
-  - `bots.ts`: a character (caller, tight, wild, loose, balanced). Before the flop it plays by its cards, like people at a
-    live $1/$2 table; after it, over the same solver with fewer iterations. After a change run `tools/simulate.mjs`.
+  - `weigh.ts` (`weigh`): what each option is worth after the flop, for coach and opponents alike, from `ranges.ts` (who
+    holds what), `solver.ts` (CFR for this street) and `realize.ts` (what equity earns later; from
+    `tools/calibrate-realization.mjs`). Before the flop both use `preflop.ts`.
+  - `coach.ts` (`advise`): turns that into advice, with `explain.ts` (words) and `reads.ts` (habits). `advice.ts` is the
+    contract with the UI. Deterministic per view.
+  - `bots.ts` (`botAction`): a character (caller, tight, wild, loose, balanced). Before the flop it plays by its cards, like
+    people at a live $1/$2 table; after it, over `weigh` with fewer iterations. It never imports `coach.ts`. After a change
+    run `tools/simulate.mjs`.
+  - The page itself never imports `coach.ts`, `bots.ts` or `weigh.ts` (only the worker does): they bring 720 KB of preflop
+    strategy with them. What both need is in `advice.ts` and `characters.ts`.
 - `src/preflop/data.ts` is generated: never edit it by hand; see `tools/preflop-solver/`. It fits this game only (100 big
   blinds, no ante, no rake).
 - `app/`: `tableState` holds the game in progress, `table` the flow of a hand (everything goes through `commit`), `pace` its
@@ -46,15 +49,18 @@ change a situation to make the coach pass. A text must be true of the hand it is
 
 Areas that can change at the same time without meeting, and the check for each while you work:
 
-| Area                          | Files                                                                       | Check                                  |
-| ----------------------------- | --------------------------------------------------------------------------- | -------------------------------------- |
-| Coach and bots after the flop | `model/`, `tests/coach-check/`, `tools/*.mjs`                               | `npm run test:coach`, `model.test.js`  |
-| Preflop ranges                | `preflop/`, `tools/preflop-solver/`                                         | `check-preflop.mjs`, `preflop.test.js` |
-| Flow and motion               | `app/table`, `app/pace`, `ui/table/flights.ts`, `ui/motion.ts`, `app/sound` | `motion.js`, `sound.js`                |
-| Table layout                  | `ui/table/layout.ts`, `Table`, `Seats`, `Seat*`, `Board`                    | `mobile.js`                            |
-| Coach card and your moves     | `Coach`, `Picture`, `RangeGrid`, `OptionBars`, `ActionBar`, `app/yourMove`  | `hands.js`, `mobile.js`                |
-| Sheets and settings           | `ui/sheets/`, `ui/parts/`, `app/settings`                                   | `sheets.js`, `mobile.js`               |
+| Area                                | Files                                                                       | Check                                  |
+| ----------------------------------- | --------------------------------------------------------------------------- | -------------------------------------- |
+| Opponents                           | `model/bots`, `model/characters`, `tools/simulate.mjs`                      | `model.test.js`, `tools/simulate.mjs`  |
+| The coach's words and pictures      | `model/coach`, `explain`, `reads`, `holding`                                | `npm run test:coach`, `model.test.js`  |
+| What a play is worth after the flop | `model/weigh`, `solver`, `ranges`, `realize`, `hands`, `tests/coach-check/` | all of the above                       |
+| Preflop ranges                      | `preflop/`, `tools/preflop-solver/`                                         | `check-preflop.mjs`, `preflop.test.js` |
+| Flow and motion                     | `app/table`, `app/pace`, `ui/table/flights.ts`, `ui/motion.ts`, `app/sound` | `motion.js`, `sound.js`                |
+| Table layout                        | `ui/table/layout.ts`, `Table`, `Seats`, `Seat*`, `Board`                    | `mobile.js`                            |
+| Coach card and your moves           | `Coach`, `Picture`, `RangeGrid`, `OptionBars`, `ActionBar`, `app/yourMove`  | `hands.js`, `mobile.js`                |
+| Sheets and settings                 | `ui/sheets/`, `ui/parts/`, `app/settings`                                   | `sheets.js`, `mobile.js`               |
 
+- A change to `weigh.ts` or what it uses changes both the coach and the opponents: one thread at a time.
 - Before you work in another thread's area, tell that thread. `model/game.ts`, `model/advice.ts` and `app/tableState` are
   shared by all: keep changes there small and merge them first, on their own.
 - Branch from the latest `main`, never from another open branch. Keep pull requests small and merge each when it is ready;

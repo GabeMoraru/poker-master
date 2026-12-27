@@ -1,16 +1,18 @@
 /* The opponents. Before the flop a character plays the way people at a $1/$2 table do, by how good its cards look: many
-   limps and calls, few raises. After it, each weighs its options with the coach's own engine from its own seat's view,
-   then leans the way its character does. Balanced players (all of them on Hard) don't lean. Pure. */
+   limps and calls, few raises. After it, each weighs its options with the solver the coach uses (weigh.ts),
+   from its own seat's view, then leans the way its character does. Balanced players (all of them on Hard) don't lean.
+   Pure. */
 import {strength} from '../preflop/strategy.ts';
 import type {OptionValue} from './advice.ts';
 import {idOf} from './cards.ts';
-import {advise, potNow} from './coach.ts';
 import {BIG_BLIND, STACK, type Action} from './game.ts';
 import type {Character, Difficulty} from './characters.ts';
 import {roundToChips} from './chips.ts';
 import {CLASS_OF, handIndex} from './hands.ts';
+import {advisePreflopView} from './preflop.ts';
 import {makeRandom} from './random.ts';
-import type {PlayerView} from './view.ts';
+import {potNow, type PlayerView} from './view.ts';
+import {weigh} from './weigh.ts';
 
 export {castCharacters} from './characters.ts';
 
@@ -91,12 +93,14 @@ const NEVER_FOLDS = 0.009;
 const BIG_OPENS: Partial<Record<Character, number>> = {wild: 1.5, loose: 1.25};
 
 /** solver passes for a bot: rougher than the coach, and quick */
-const BOT_ITERATIONS = {preflop: undefined, flop: 40, turn: 16, river: 80};
+const BOT_ITERATIONS = {flop: 40, turn: 16, river: 80};
 /** options balanced play picks less often than this are noise */
 const LEAST_FREQUENCY = 0.03;
 
 export function botAction(view: PlayerView, character: Character, difficulty: Difficulty, seed: number): Action {
-  const {options, numbers} = advise(view, undefined, {iterations: BOT_ITERATIONS[view.street]});
+  const {street} = view;
+  const weighed = street === 'preflop' ? null : weigh(view, {iterations: BOT_ITERATIONS[street]});
+  const {options} = weighed ?? advisePreflopView(view);
   const random = makeRandom(seed ^ (view.seat * 7919 + view.log.length * 104729));
   if (character === 'balanced' || difficulty === 'hard')
     return pick(
@@ -104,12 +108,12 @@ export function botAction(view: PlayerView, character: Character, difficulty: Di
       options,
       random(),
     );
-  if (view.street === 'preflop') return playCards(view, character, difficulty, options, random);
+  if (!weighed) return playCards(view, character, difficulty, options, random);
   const style = STYLES[character];
   const lean = difficulty === 'easy' ? LEAN_ON_EASY : 1;
   const pot = potNow(view);
   // from a hand that is behind to one that is well ahead
-  const equity = numbers.equity ?? 0.5;
+  const equity = weighed.equity ?? 0.5;
   const good = between(equity, 0.35, 0.7);
   const bet = style.bluff + (style.value - style.bluff) * good;
   const adds = {fold: style.fold, check: 0, call: style.call, raise: bet};

@@ -2,15 +2,22 @@
    coach's advice in dollars with its hints, the hands each seat can hold, and the reply to a raiser's habits. Pure. */
 import {advisePreflop, preflopRange, type PreflopSpot} from '../preflop/index.ts';
 import {combos, equityAgainst, strategyFor} from '../preflop/strategy.ts';
-import type {Advice, Exploit, HintStep, OptionValue, Picture} from './advice.ts';
+import {
+  closeCall,
+  sameAction,
+  type Advice,
+  type Exploit,
+  type HintStep,
+  type OptionValue,
+  type Picture,
+} from './advice.ts';
 import {idOf, RANKS, type Card} from './cards.ts';
-import {closeCall, potNow, sameAction} from './coach.ts';
 import {dollars, percent} from './explain.ts';
 import {BIG_BLIND, type Action} from './game.ts';
 import {CLASS_OF, fromClassWeights, handIndex, type Weights} from './hands.ts';
 import {startingStack, type PublicHand} from './ranges.ts';
 import type {Reads, SeatRead} from './reads.ts';
-import type {PlayerView} from './view.ts';
+import {potNow, type PlayerView} from './view.ts';
 
 /** a seat's place in the preflop order: 0 acts first, the big blind last */
 const placeOf = (hand: Pick<PublicHand, 'players' | 'button'>, seat: number) =>
@@ -67,6 +74,7 @@ const inDollars = (text: string) =>
     );
 
 export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
+  if (view.turn !== view.seat) throw new Error(`advise: seat ${view.seat} is not to act`);
   const spot = spotOf(view, view.seat, view.hole);
   const solved = advisePreflop(spot);
   const {legal} = view;
