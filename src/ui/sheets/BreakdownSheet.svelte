@@ -3,7 +3,8 @@
 <script lang="ts">
   import {closeCall, type Advice} from '../../model/advice.ts';
   import {dollars, percent} from '../../model/explain.ts';
-  import {costlyFrom, SEAT_NAMES} from '../../app/table.svelte.ts';
+  import {SEAT_NAMES} from '../../app/tableState.svelte.ts';
+  import {costlyFrom} from '../../app/yourMove.svelte.ts';
   import ChalkText from '../table/ChalkText.svelte';
   import {describeAction, type Spot} from '../table/describe.ts';
   import OptionBars from '../table/OptionBars.svelte';

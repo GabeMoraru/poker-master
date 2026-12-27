@@ -8,7 +8,8 @@
   import type {Card} from '../../model/cards.ts';
   import type {Action} from '../../model/game.ts';
   import type {LearningMode} from '../../app/settings.svelte.ts';
-  import {costlyFrom, SEAT_NAMES, type Nudge} from '../../app/table.svelte.ts';
+  import {SEAT_NAMES, type Nudge} from '../../app/tableState.svelte.ts';
+  import {costlyFrom} from '../../app/yourMove.svelte.ts';
   import {chalkIn, popIn, rise, slideOnResize} from '../motion.ts';
   import ChalkText from './ChalkText.svelte';
   import {describeAction, type Spot} from './describe.ts';

@@ -5,7 +5,7 @@
      or run it fast. -->
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {pace} from '../../app/table.svelte.ts';
+  import {pace} from '../../app/pace.svelte.ts';
   import {pulse} from '../motion.ts';
 
   let {ondone}: {ondone: () => void} = $props();

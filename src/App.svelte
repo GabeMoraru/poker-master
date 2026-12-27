@@ -1,7 +1,9 @@
 <!-- App shell: the front door or the table (a View Transition slides between them), and the open sheet. -->
 <script lang="ts">
   import {potSize} from './model/game.ts';
-  import {coach, HUMAN, leaveTable, openTable, startNewGame, table} from './app/table.svelte.ts';
+  import {coach} from './app/coach.svelte.ts';
+  import {leaveTable, openTable, startNewGame} from './app/table.svelte.ts';
+  import {HUMAN, table} from './app/tableState.svelte.ts';
   import {closeSheet, openSheet, ui} from './app/ui.svelte.ts';
   import {viewTransition} from './lib/motion.ts';
   import Sheet from './ui/parts/Sheet.svelte';

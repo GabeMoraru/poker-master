@@ -1,7 +1,7 @@
 <!-- The coach's notes on the table: what each opponent has shown this game, and how to play against it. Counts anyone at
      the table could keep; the coach's "Against Dale" plays come from the same ones. -->
 <script lang="ts">
-  import {SEAT_NAMES, table} from '../../app/table.svelte.ts';
+  import {SEAT_NAMES, table} from '../../app/tableState.svelte.ts';
   import {percent} from '../../model/explain.ts';
   import {ui} from '../../app/ui.svelte.ts';
   import {tendencyOf} from '../../model/reads.ts';

@@ -7,7 +7,7 @@
 
 <script lang="ts">
   import type {Card} from '../../model/cards.ts';
-  import {hasGameInProgress} from '../../app/table.svelte.ts';
+  import {hasGameInProgress} from '../../app/tableState.svelte.ts';
   import {coachMatchPercent, stats} from '../../app/stats.svelte.ts';
   import {animate, EASE, reducedMotion} from '../../lib/motion.ts';
   import {rise} from '../motion.ts';
