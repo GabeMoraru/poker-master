@@ -2,6 +2,7 @@
 import process from 'node:process';
 import {SPOTS} from './spots.mjs';
 import {replay} from './table.mjs';
+import {onEveryCore} from './cores.mjs';
 import {equity} from './equity.mjs';
 import {replayHand} from '../../src/model/replay.ts';
 import {viewFor} from '../../src/model/view.ts';
@@ -31,8 +32,9 @@ const toState = (spot, table, relabel = (s) => s) => {
 };
 const describe = (a) => (a.type === 'raise' ? `raise to $${a.to}` : a.type);
 
-const tally = {right: 0, fine: 0, wrong: 0, broken: 0};
-for (const spot of SPOTS.filter((s) => s.id.includes(only))) {
+/** asks about one situation: the lines to print, and what to count */
+function grade(spot) {
+  const lines = [];
   const table = replay(spot);
   const problems = [];
   const notes = [];
@@ -47,9 +49,7 @@ for (const spot of SPOTS.filter((s) => s.id.includes(only))) {
   try {
     advice = advise(view);
   } catch (e) {
-    tally.broken++;
-    console.log(`BROKEN ${spot.id}: ${e.message}`);
-    continue;
+    return {lines: [`BROKEN ${spot.id}: ${e.message}`], broken: true};
   }
   const ms = performance.now() - began;
 
@@ -129,22 +129,29 @@ for (const spot of SPOTS.filter((s) => s.id.includes(only))) {
   if (describe(twin.best) !== describe(best) && !advice.isCloseCall)
     problems.push(`renaming suits changes the play to ${describe(twin.best)}`);
 
-  tally[verdict]++;
   if (verdict !== 'right' || problems.length || show) {
-    console.log(
+    lines.push(
       `${verdict.toUpperCase().padEnd(6)} ${spot.id} [${spot.certainty}] says ${describe(best)}${advice.isCloseCall ? ' (close)' : ''}, wants ${spot.good.join(' or ')}; ${[advice.source, `${ms.toFixed(0)} ms`, ...notes].join(', ')}`,
     );
-    for (const p of problems) console.log(`         ! ${p}`);
-    if (verdict !== 'right') console.log(`         because ${spot.why}`);
+    for (const p of problems) lines.push(`         ! ${p}`);
+    if (verdict !== 'right') lines.push(`         because ${spot.why}`);
   }
   if (show) {
-    console.log(
+    lines.push(
       `         ${options.map((o) => `${describe(o.action)} $${o.expectedValue.toFixed(2)} ${(o.frequency * 100).toFixed(0)}%`).join(' | ')}`,
     );
-    console.log(`         ${JSON.stringify(numbers)}`);
-    for (const t of text) console.log(`         > ${t}`);
+    lines.push(`         ${JSON.stringify(numbers)}`);
+    for (const t of text) lines.push(`         > ${t}`);
   }
-  if (problems.length) tally.broken++;
+  return {lines, verdict, broken: problems.length > 0};
+}
+
+const tally = {right: 0, fine: 0, wrong: 0, broken: 0};
+const spots = SPOTS.filter((s) => s.id.includes(only));
+for (const {lines, verdict, broken} of await onEveryCore(import.meta.url, spots, grade)) {
+  for (const line of lines) console.log(line);
+  if (verdict) tally[verdict]++;
+  if (broken) tally.broken++;
 }
 console.log(tally);
 process.exitCode = tally.wrong || tally.broken ? 1 : 0;

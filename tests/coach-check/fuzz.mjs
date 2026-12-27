@@ -1,6 +1,7 @@
 // Plays hands with random actions and checks every piece of advice for things that can never be right.
 // Run: node tests/coach-check/fuzz.mjs [hands] [first seed] [preflop]   (preflop: only that street, which is quick)
 import process from 'node:process';
+import {onEveryCore} from './cores.mjs';
 import {equity} from './equity.mjs';
 import {applyAction, dealHand, legalActions} from '../../src/model/game.ts';
 import {viewFor} from '../../src/model/view.ts';
@@ -16,11 +17,12 @@ const makeDice = (seed) => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const found = new Map();
-let asked = 0,
-  slowest = 0;
 
-for (let seed = first; seed < first + hands; seed++) {
+/** plays one hand: what it found wrong, by kind */
+function playHand(seed) {
+  const found = new Map();
+  let asked = 0,
+    slowest = 0;
   const dice = makeDice(seed);
   const players = [2, 6, 9][seed % 3];
   let state = dealHand({players, button: Math.floor(dice() * players), randomState: seed});
@@ -219,6 +221,17 @@ for (let seed = first; seed < first + hands; seed++) {
     path.push(`${seat}${action.type === 'raise' ? `r${action.to}` : action.type[0]}`);
     state = applyAction(state, action);
   }
+  return {found, asked, slowest};
+}
+
+const found = new Map();
+let asked = 0,
+  slowest = 0;
+const seeds = Array.from({length: hands}, (_, i) => first + i);
+for (const hand of await onEveryCore(import.meta.url, seeds, playHand)) {
+  asked += hand.asked;
+  slowest = Math.max(slowest, hand.slowest);
+  for (const [kind, list] of hand.found) found.set(kind, [...(found.get(kind) ?? []), ...list]);
 }
 for (const [kind, list] of [...found].sort((x, y) => y[1].length - x[1].length)) {
   console.log(`\n${kind} (${list.length} of ${asked})`);

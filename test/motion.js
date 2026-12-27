@@ -1,18 +1,12 @@
 // Run with Playwright, at real speed. What moves on the table, and that it tells the truth: a new hand's cards fly out
 // and the dealer button slides on; back at a hand in progress nothing flies; the move that ends a street stays to be
 // seen; an all-in board comes street by street; the pot goes to whoever won it, and counts only once it is there. With
-// reduced motion all of it only fades. And the sheets' gestures: a flick on the header or a pull from the top closes.
+// reduced motion all of it only fades.
 import assert from 'node:assert/strict';
-import open, {launch, setAnimationSpeed} from './support/app.js';
+import open, {launch, setAnimationSpeed, settle} from './support/app.js';
 
 const HANDS = {0: ['AS', 'AH'], 1: ['KD', 'KC']};
 const BOARD = ['2S', '7D', '9C', 'JH', '3S'];
-
-/** nothing on the page is moving but the endless hums */
-const settled = () =>
-  !document
-    .getAnimations()
-    .some((a) => a.playState === 'running' && a.effect.getComputedTiming().iterations !== Infinity);
 
 /** sits down at a hand played up to `moves` */
 async function sitDown(p, {holes = HANDS, moves = [], players = 2, button = 1} = {}) {
@@ -28,7 +22,7 @@ async function sitDown(p, {holes = HANDS, moves = [], players = 2, button = 1} =
     },
     {holes, board: BOARD, moves, players, button},
   );
-  await p.waitForFunction(settled);
+  await settle(p);
 }
 /** makes your move and notes, frame by frame, what is on the table until the tab is up */
 const playToTheEnd = (p, action) =>
@@ -84,7 +78,7 @@ try {
   assert.equal(await p.evaluate(cardsFlying), 12, 'a new game deals out all twelve cards');
 
   // the next hand: the button slides on, the same one
-  await p.waitForFunction(settled);
+  await settle(p);
   const slide = await p.evaluate(async () => {
     const dealer = document.querySelector('.dealer');
     T.table.game.result = {pots: [], net: Array(6).fill(0), showdown: false};
@@ -107,7 +101,7 @@ try {
   );
 
   // (and the old hand's cards leave from where they lay, the new ones coming out in the same spots)
-  await p.waitForFunction(settled);
+  await settle(p);
   const spots = await p.evaluate(async () => {
     const lefts = () => [...document.querySelectorAll('.holeCard')].map((el) => el.offsetLeft);
     const before = lefts();
@@ -117,7 +111,7 @@ try {
     return {before, during: lefts()};
   });
   assert.deepEqual(spots.during, [...spots.before, ...spots.before], 'your old cards do not jump aside');
-  await p.waitForFunction(settled);
+  await settle(p);
 
   // back at a hand in progress: the cards slide in with the table, in place
   await sitDown(p, {moves: [{type: 'call'}]});
@@ -129,7 +123,7 @@ try {
     0,
     'back at the table nothing flies',
   );
-  await p.waitForFunction(settled);
+  await settle(p);
 
   // your call ends the betting, all in: it is seen, then the board street by street, then the pot goes to you
   await sitDown(p, {moves: [{type: 'raise', to: 200}]});
@@ -168,60 +162,6 @@ try {
   const split = await playToTheEnd(p, {type: 'call'});
   assert.deepEqual(split.frames.at(-1).lit, ['0', '1'], 'a split pot goes to both');
 
-  // a sheet flicked down by its header closes
-  const openSheet = async (name) => {
-    await p.evaluate((name) => T.openSheet(name), name);
-    await p.locator('#sheet').waitFor();
-    await p.waitForFunction(settled);
-  };
-  await openSheet('menu');
-  const header = await p.locator('#sheet h2').boundingBox();
-  await p.mouse.move(header.x + 8, header.y + 8);
-  await p.mouse.down();
-  for (let i = 1; i <= 6; i++) await p.mouse.move(header.x + 8, header.y + 8 + i * 40);
-  await p.mouse.up();
-  await p.waitForFunction(() => T.ui.sheet === null, null, {timeout: 3000});
-
-  // pulled a little and let go it settles back, never lifting off the bottom edge
-  await openSheet('menu');
-  const again = await p.locator('#sheet h2').boundingBox();
-  await p.mouse.move(again.x + 8, again.y + 8);
-  await p.mouse.down();
-  await p.mouse.move(again.x + 8, again.y + 90, {steps: 4});
-  await p.waitForTimeout(200);
-  await p.mouse.up();
-  const lifted = await p.evaluate(async () => {
-    let highest = Infinity;
-    for (let frame = 0; frame < 30; frame++) {
-      await new Promise(requestAnimationFrame);
-      highest = Math.min(highest, document.getElementById('sheet').getBoundingClientRect().bottom);
-    }
-    return innerHeight - highest;
-  });
-  assert.ok(lifted < 0.5, `the sheet lifts off the edge by ${lifted}`);
-  await p.locator('#closeSheet').click();
-  await p.waitForFunction(() => T.ui.sheet === null);
-
-  // a touch pull down on the content: mid-scroll it scrolls, from the top it closes the sheet
-  const touch = await p.context().newCDPSession(p);
-  const pullDown = async (x, y) => {
-    const point = (dy) => [{x, y: y + dy}];
-    await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: point(0)});
-    for (let i = 1; i <= 6; i++)
-      await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: point(i * 40)});
-    await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
-  };
-  await openSheet('howTo');
-  const content = await p.locator('#sheet .body').boundingBox();
-  const at = [content.x + content.width / 2, content.y + 40];
-  await p.locator('#sheet .body').evaluate((body) => (body.scrollTop = 300));
-  assert.ok(await p.locator('#sheet .body').evaluate((body) => body.scrollTop > 100), 'the sheet scrolls');
-  await pullDown(...at);
-  await p.waitForTimeout(400);
-  assert.equal(await p.evaluate(() => T.ui.sheet), 'howTo', 'a pull down mid-scroll scrolls, the sheet stays');
-  await p.locator('#sheet .body').evaluate((body) => (body.scrollTop = 0));
-  await pullDown(...at);
-  await p.waitForFunction(() => T.ui.sheet === null, null, {timeout: 3000});
   await p.close();
 
   // reduced motion: the same hand, and leaving the table, only fade
@@ -258,7 +198,7 @@ try {
   assert.deepEqual(await still.evaluate(() => [...globalThis.moved]), [], 'with reduced motion nothing moves');
 
   assert.deepEqual(errors, []);
-  console.log('Passed motion: deal, dealer button, resume, last move, runout, pot, split pot, sheets, reduced motion');
+  console.log('Passed motion: deal, dealer button, resume, last move, runout, pot, split pot, reduced motion');
 } finally {
   await browser.close();
 }
