@@ -130,6 +130,15 @@ function advisePostflop(view: PlayerView, reads: Reads | undefined, options: Adv
   const solver = new Solver({...spec, alsoTo: options.alsoTo});
   const decision = solver.decide();
   const values = optionsFrom(view, solver, decision, player, hole);
+  const theirRange = spec.ranges[1 - player];
+  const theirs = spread(theirRange.cards, decision.opponentWeights);
+  const equity = equityAgainst(hole, board, theirs);
+  const {callAmount} = view.legal;
+  // a call that ends the hand is worth its exact equity; the solver's own figure is off by a hair where cards block each
+  // other
+  const call = values.find((option) => option.action.type === 'call');
+  if (call && view.street === 'river' && equity !== null)
+    call.expectedValue = equity * (winnablePot(view) + callAmount) - callAmount;
   const pot = potNow(view);
   const near = closeCall(pot);
   const topValue = Math.max(...values.map((option) => option.expectedValue));
@@ -142,11 +151,8 @@ function advisePostflop(view: PlayerView, reads: Reads | undefined, options: Adv
     .slice(1)
     .some((o) => o.action.type !== best.action.type && o.expectedValue >= best.expectedValue - near);
 
-  const theirRange = spec.ranges[1 - player];
-  const theirs = spread(theirRange.cards, decision.opponentWeights);
-  const {callAmount} = view.legal;
   const numbers: Numbers = {
-    equity: equityAgainst(hole, board, theirs),
+    equity,
     potOdds: callAmount ? callAmount / (winnablePot(view) + callAmount) : null,
     foldChance: null,
     foldsNeeded: null,
