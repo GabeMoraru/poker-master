@@ -214,7 +214,7 @@
     color: var(--bottle-deep);
   }
   .compact {
-    padding: 12px 16px;
+    padding: 11px 16px;
   }
   .compact .line {
     font-size: 15px;

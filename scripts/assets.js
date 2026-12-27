@@ -123,7 +123,7 @@ function walnutWoodSvg({grainRunsVertically, plankCount, randomSeed}) {
   <svg class="wood" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">${planks}</svg>`;
 }
 
-/** a closed path around (center, center): a circle with `scallopCount` soft bumps, the die-cut edge of a coaster */
+/** a closed path around (center, center): a circle with `scallopCount` soft bumps (none at depth 0: a chip's edge) */
 function scallopedCirclePath({center, radius, scallopCount, scallopDepth}) {
   const pointCount = scallopCount * 12;
   const points = Array.from({length: pointCount}, (_, index) => {
@@ -156,25 +156,16 @@ function iconHtml({coasterDiameterFraction}) {
     {suit: 'club', angleDegrees: 90, ink: PALETTE.bottleGreen},
     {suit: 'diamond', angleDegrees: 180, ink: PALETTE.brickRedInk},
   ];
-  const bandRadius = 358;
+  const bandRadius = 384;
   const ringPips = ringPipAngles
     .map(({suit, angleDegrees, ink}) => {
       const radians = (angleDegrees * Math.PI) / 180;
       const x = (bandRadius * Math.cos(radians)).toFixed(1),
         y = (bandRadius * Math.sin(radians)).toFixed(1);
-      return `<path d="${SUIT_PIP_PATHS[suit]}" fill="${ink}" transform="translate(${x} ${y}) scale(0.62)"/>`;
+      return `<path d="${SUIT_PIP_PATHS[suit]}" fill="${ink}" transform="translate(${x} ${y}) scale(0.8)"/>`;
     })
     .join('');
-  // small stars between the pips, like the filler ornaments on a printed coaster border
-  const ringStars = Array.from({length: 12}, (_, index) => {
-    const angleDegrees = index * 30 + 15;
-    if (angleDegrees % 90 === 0) return '';
-    const radians = (angleDegrees * Math.PI) / 180;
-    const x = (bandRadius * Math.cos(radians)).toFixed(1),
-      y = (bandRadius * Math.sin(radians)).toFixed(1);
-    return `<circle cx="${x}" cy="${y}" r="9" fill="${PALETTE.brickRedInk}"/>`;
-  }).join('');
-  const coasterEdge = scallopedCirclePath({center: 0, radius: 440, scallopCount: 36, scallopDepth: 7});
+  const coasterEdge = scallopedCirclePath({center: 0, radius: 440, scallopCount: 36, scallopDepth: 0});
 
   return `<!doctype html><html><head><style>
   ${fontFaceRules()}
@@ -227,16 +218,17 @@ function iconHtml({coasterDiameterFraction}) {
         <circle cx="58" cy="-40" r="300" fill="none" stroke="#a87a3c" stroke-width="10" opacity=".16"/>
         <circle cx="58" cy="-40" r="292" fill="none" stroke="#a87a3c" stroke-width="3" opacity=".12"/>
         <g filter="url(#wornInk)" style="mix-blend-mode:multiply">
-          <circle r="414" fill="none" stroke="${PALETTE.brickRedInk}" stroke-width="30"/>
+          <!-- a chip's edge: eight brick blocks, the board showing between them, four of the gaps holding a suit -->
+          <circle r="384" fill="none" stroke="${PALETTE.brickRedInk}" stroke-width="112"
+            stroke-dasharray="166 135.6" stroke-dashoffset="-67.8"/>
           <circle r="302" fill="none" stroke="${PALETTE.brickRedInk}" stroke-width="12"/>
           ${ringPips}
-          ${ringStars}
           <!-- two-color print slightly out of register: the mustard pass sits under and off the red -->
           <text x="14" y="128" text-anchor="middle" font-family="Alfa Slab One" font-size="440"
             fill="${PALETTE.mustard}">A</text>
           <text x="-4" y="112" text-anchor="middle" font-family="Alfa Slab One" font-size="440"
             fill="${PALETTE.brickRedInk}">A</text>
-          <!-- a bottle-green printer's rule under the jack, ending in diamond ornaments -->
+          <!-- a bottle-green printer's rule under the ace, ending in diamond ornaments -->
           <path d="M-118,180 L118,180" stroke="${PALETTE.bottleGreen}" stroke-width="13" stroke-linecap="round"/>
           <path d="${SUIT_PIP_PATHS.diamond}" fill="${PALETTE.bottleGreen}" transform="translate(-150 180) scale(.36)"/>
           <path d="${SUIT_PIP_PATHS.diamond}" fill="${PALETTE.bottleGreen}" transform="translate(150 180) scale(.36)"/>
@@ -349,7 +341,7 @@ async function renderWoodTexture({widthPoints, heightPoints}) {
 }
 
 const temporaryDirectory = await mkdtemp(join(tmpdir(), 'poker-assets-'));
-const browser = await chromium.launch();
+const browser = await chromium.launch({executablePath: process.env.CHROMIUM});
 try {
   await mkdir(ICONS_DIRECTORY, {recursive: true});
   await mkdir(SPLASH_DIRECTORY, {recursive: true});

@@ -1,0 +1,145 @@
+// The rules engine, what a seat may know, and what must hold for any advice, in Node.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {advise, sameAction, valueOf} from '../src/model/coach.ts';
+import {botAction, castCharacters} from '../src/model/bots.ts';
+import {idOf} from '../src/model/cards.ts';
+import {describeScore, evaluate} from '../src/model/evaluate.ts';
+import {applyAction, dealHand, legalActions, newGame, nextHand, potSize, STACK} from '../src/model/game.ts';
+import {makeRandom} from '../src/model/random.ts';
+import {noReads, tendencyOf, updateReads} from '../src/model/reads.ts';
+import {viewFor} from '../src/model/view.ts';
+
+const score = (cards) => evaluate(cards.split(' ').map(idOf));
+
+test('hands rank and split as they should', () => {
+  const best = [
+    'AS KS QS JS TS 2D 3C',
+    '5H 4H 3H 2H AH KD KC',
+    '9S 9H 9D 9C 2S 3S 4S',
+    'KS KH KD 2C 2S 3S 4S',
+    'AS 9S 7S 4S 2S KD QC',
+    'AS 2H 3D 4C 5S KD KC',
+    '7S 7H 7D AC KS 3S 2D',
+    'AS AH KD KC 2S 3S 4D',
+    'AS AH KD QC 2S 3S 4D',
+    'AS KH QD JC 9S 3S 2D',
+  ].map(score);
+  for (let i = 1; i < best.length; i++) assert.ok(best[i - 1] > best[i], `hand ${i}`);
+  assert.equal(score('AS KD QC JH TS 2C 3C'), score('AD KS QH JC TH 2D 4C'), 'equal straights split');
+  assert.equal(describeScore(score('AS AH KD KC 2S 3S 4D')), 'two pair, aces and kings');
+});
+
+/** any legal move, wild sizes included */
+function anyMove(state, random) {
+  const legal = legalActions(state);
+  const moves = [legal.canCheck ? {type: 'check'} : {type: 'call'}];
+  if (legal.canFold && random() < 0.35) moves.push({type: 'fold'});
+  if (legal.raise && random() < 0.5) {
+    const {min, max} = legal.raise;
+    moves.push({type: 'raise', to: random() < 0.15 ? max : Math.round(min + (max - min) * random() ** 4)});
+  }
+  return moves[Math.floor(random() * moves.length)];
+}
+
+test('random games keep every chip, at each table size', () => {
+  for (const players of [2, 6, 9]) {
+    const random = makeRandom(players);
+    let game = newGame(players, players);
+    for (let hand = 0; hand < 400; hand++) {
+      while (!game.result) {
+        assert.equal(potSize(game) + game.seats.reduce((sum, seat) => sum + seat.stack, 0), players * STACK);
+        game = applyAction(game, anyMove(game, random));
+      }
+      assert.equal(
+        game.result.net.reduce((a, b) => a + b, 0),
+        0,
+        'winnings add up to nothing',
+      );
+      assert.equal(
+        game.net.reduce((a, b) => a + b, 0),
+        0,
+      );
+      game = nextHand(game);
+      assert.ok(game.seats.every((seat) => seat.stack + seat.bet === STACK));
+    }
+  }
+});
+
+test('illegal moves throw', () => {
+  const game = newGame(6, 1);
+  assert.throws(() => applyAction(game, {type: 'check'}));
+  assert.throws(() => applyAction(game, {type: 'raise', to: 3}));
+  assert.throws(() => applyAction(game, {type: 'raise', to: 201}));
+});
+
+test('hidden cards never reach a view, and never change advice', () => {
+  const play = (theirs, turnAndRiver) => {
+    let game = dealHand({
+      players: 2,
+      button: 0,
+      holes: {0: ['AS', 'JD'], 1: theirs},
+      board: ['KH', '9D', '4C', ...turnAndRiver],
+    });
+    for (const move of [{type: 'raise', to: 5}, {type: 'call'}, {type: 'check'}]) game = applyAction(game, move);
+    return viewFor(game, 0);
+  };
+  const [a, b] = [play(['KD', 'KC'], ['2S', '3S']), play(['7D', '2C'], ['AH', 'AC'])];
+  assert.deepEqual(a, b);
+  assert.ok(!JSON.stringify(a).includes('KC'));
+  assert.deepEqual(advise(a), advise(b));
+});
+
+test('advice is legal, ranked and whole on every street, at each table size', () => {
+  for (const players of [2, 6, 9]) {
+    const random = makeRandom(40 + players);
+    let game = newGame(players, 11 * players);
+    for (let checked = 0; checked < 14;) {
+      if (game.result) {
+        game = nextHand(game);
+        continue;
+      }
+      // the coach is slow after the flop: look at some decisions only
+      if (random() < 0.4) {
+        checked++;
+        const view = viewFor(game, game.turn);
+        const advice = advise(view, noReads(players));
+        for (const {action, expectedValue, frequency} of advice.options) {
+          assert.doesNotThrow(() => applyAction(game, action));
+          assert.ok(Number.isFinite(expectedValue) && frequency >= 0 && frequency <= 1);
+        }
+        assert.ok(sameAction(advice.best, advice.options[0].action));
+        assert.ok(advice.options.every((option) => option.expectedValue <= advice.options[0].expectedValue + 1e-6));
+        assert.ok(advice.why && advice.steps.length >= 2, 'words for it');
+        for (const text of [advice.why, ...advice.details, ...advice.steps.map((step) => step.answer)])
+          assert.doesNotMatch(text, /NaN|undefined|null|Infinity/, text);
+        assert.equal(valueOf(advice, advice.best), advice.options[0].expectedValue);
+      }
+      game = applyAction(game, anyMove(game, random));
+    }
+  }
+});
+
+test('bots always have a legal move, and each opponent of a game keeps one character', () => {
+  const characters = castCharacters(6, 'easy', 5);
+  assert.deepEqual(characters, castCharacters(6, 'easy', 5));
+  let game = newGame(6, 5);
+  for (let hands = 0; hands < 6; game = nextHand(game), hands++)
+    while (!game.result)
+      game = applyAction(game, botAction(viewFor(game, game.turn), characters[game.turn], 'easy', game.randomState));
+});
+
+test('a habit shows only once there is enough behind it', () => {
+  let reads = noReads(2);
+  const folds = {
+    players: 2,
+    log: [
+      {seat: 0, street: 'flop', type: 'raise'},
+      {seat: 1, street: 'flop', type: 'fold'},
+    ],
+  };
+  reads = updateReads(reads, folds);
+  assert.equal(tendencyOf(reads[1]), null);
+  for (let i = 0; i < 12; i++) reads = updateReads(reads, folds);
+  assert.ok(tendencyOf(reads[1]).folds > 1.25);
+});

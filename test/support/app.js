@@ -38,7 +38,8 @@ const appUrl = async () => {
   return (await ownServer).url;
 };
 
-export const launch = () => chromium.launch();
+/** CHROMIUM: a browser already on this machine, instead of Playwright's own */
+export const launch = () => chromium.launch({executablePath: process.env.CHROMIUM});
 
 // Every CSS, WAAPI and View Transition animation plays this many times faster, so a tap does not wait ~0.4-0.9 s for a
 // card to land (Playwright taps only still elements). Timers are untouched: the bots' beats shrink through T.pace.

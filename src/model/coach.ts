@@ -146,6 +146,8 @@ function advisePostflop(view: PlayerView, reads: Reads | undefined, options: Adv
   const best = values
     .filter((option) => option.expectedValue >= topValue - 2 * near)
     .reduce((a, b) => (b.frequency > a.frequency ? b : a));
+  // moves that balanced play mixes are worth the same: the solver's last few cents must not rank them the other way round
+  best.expectedValue = topValue;
   const ranked = [best, ...values.filter((o) => o !== best).sort((a, b) => b.expectedValue - a.expectedValue)];
   const isCloseCall = ranked
     .slice(1)
