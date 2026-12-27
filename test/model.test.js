@@ -316,3 +316,51 @@ test('nobody folds aces before the flop', () => {
     assert.equal(botAction(viewFor(game, 4), who, 'medium', 1).type, 'call', who);
   }
 });
+
+/** the coach heads-up on this flop, after a raise and a call before it; `moves` follow, and you act next */
+const onBoard = (hole, board, moves = [], stacks = [200, 200]) => {
+  let game = dealHand({players: 2, button: 1, stacks, holes: {0: hole}, board});
+  for (const move of [{type: 'raise', to: 6}, {type: 'call'}, ...moves]) game = applyAction(game, move);
+  assert.equal(game.turn, 0);
+  return advise(viewFor(game, 0));
+};
+const wordsOf = (advice) => [advice.why, ...advice.details, ...advice.steps.map((step) => step.answer)].join(' ');
+
+test('a draw comes with its real chance, and says when a higher flush can beat it', () => {
+  const low = onBoard(['5H', '4H'], ['KH', '9H', '2C', '7S', 'TD']);
+  const outs = low.pictures.find((picture) => picture.kind === 'outs');
+  assert.equal(outs.cards.length, 9);
+  assert.ok(Math.abs(outs.next - 9 / 47) < 1e-9);
+  assert.ok(Math.abs(outs.byRiver - (1 - (38 * 37) / (47 * 46))) < 1e-9);
+  assert.match(wordsOf(low), /higher flush/);
+  assert.doesNotMatch(wordsOf(onBoard(['AH', '4H'], ['KH', '9H', '2C', '7S', 'TD'])), /higher flush/);
+});
+
+test('the highest missing card of the flush suit is pointed out, and only that one', () => {
+  const river = ['KH', '9H', '2H', '7S', 'TD'];
+  const checks = Array.from({length: 4}, () => ({type: 'check'}));
+  assert.match(wordsOf(onBoard(['AH', '4C'], river, checks)), /your ace of the flush suit rules out/i);
+  assert.match(wordsOf(onBoard(['QH', '4C'], ['AH', ...river.slice(0, 2), '7S', 'TD'], checks)), /queen of the flush/);
+  for (const hole of [
+    ['QH', '4C'],
+    ['AS', '4C'],
+    ['AH', '4H'],
+  ])
+    assert.doesNotMatch(wordsOf(onBoard(hole, river, checks)), /flush suit/, hole);
+});
+
+test('one pair with a lot left to play for gets a warning', () => {
+  const flop = ['KH', '9D', '2C', '7S', 'TD'];
+  assert.match(wordsOf(onBoard(['KS', 'QS'], flop)), /one pair rarely wants/);
+  assert.doesNotMatch(wordsOf(onBoard(['KS', 'QS'], flop, [], [60, 60])), /one pair rarely wants/);
+  assert.doesNotMatch(wordsOf(onBoard(['9S', '9C'], flop)), /one pair rarely wants/);
+});
+
+test('a small pair hears what its call must bring back', () => {
+  const facing = (hole, to) => {
+    const game = applyAction(dealHand({players: 2, button: 1, holes: {0: hole}}), {type: 'raise', to});
+    return wordsOf(advise(viewFor(game, 0)));
+  };
+  assert.match(facing(['3S', '3C'], 12), /this call of \$10 must then bring back about \$85/);
+  assert.doesNotMatch(facing(['AS', 'AC'], 12), /bring back/);
+});

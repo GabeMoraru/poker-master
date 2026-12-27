@@ -64,7 +64,7 @@ function asset(hand: number): string {
     return `Ace-king${t.suited ? ' suited' : ''} beats all unpaired hands and holds back aces and kings`;
   if (t.ace && t.suited)
     return t.low >= 9
-      ? 'A suited wheel ace can make the best flush or a straight, and holds an ace'
+      ? 'A suited wheel ace can make the best flush or a straight'
       : 'A strong suited ace can make top pair or the best flush';
   if (t.ace)
     return t.low <= 4
@@ -137,6 +137,12 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
         : `${me}, first to enter`
       : `${me} facing ${s.jam ? 'an all-in' : rank === 1 ? 'a raise' : rank === 2 ? 'a 3-bet' : rank === 3 ? 'a 4-bet' : 'a 5-bet'} from ${who}${s.callers.length ? ' and a call' : ''}`;
 
+  // a small pair calls a raise for its set alone: 1 in 8.5, so that is what the call must bring back
+  const setPrice =
+    rank > 0 && !s.jam && t.pair && t.high > 5 && cost > 0
+      ? `this call of ${size(cost)} big blinds must then bring back about ${size(8.5 * cost)} big blinds`
+      : null;
+
   let reason: string;
   if (pick.type === 'check') reason = 'Checking is free, and the hand is not strong enough to build a bigger pot now.';
   else if (rank === 0 && !s.limpers.length) {
@@ -170,6 +176,7 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
     else reason = `${asset(hand)}; a call keeps the pot small for now.`;
   } else if (s.jam)
     reason = `You win about ${percent(equity ?? 0)} of the time but need ${percent(needed)} to call an all-in.`;
+  else if (setPrice) reason = `A set comes one time in eight: ${setPrice}.`;
   else reason = `${flaw(hand, tight)}${tight ? `, and ${who} has a strong range` : ''}.`;
 
   const details: string[] = [];
@@ -182,6 +189,7 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
   else if (second && gap < 0.1) details.push(`It is close: ${verb(second.type)} is worth almost the same.`);
   if (pick.type === 'call' && rank === 1 && seat === players - 1 && !s.jam && !reason.startsWith(asset(hand)))
     details.push(`${asset(hand)}.`);
+  if (setPrice && pick.type === 'call') details.push(`A set comes one time in eight: to pay by itself, ${setPrice}.`);
   if (pick.type === 'raise') {
     if (pick.allIn && rank > 0)
       details.push(`A smaller raise would commit too much of your stack to fold later, so move all-in.`);
