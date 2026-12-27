@@ -61,9 +61,9 @@ static vector<float> raiseSizes(const State& s, int me) {
   bool blind = me >= N - 2; auto ip = [&](int v) { return postOrder(me) > postOrder(v); };
   float r;
   if (s.raises == 0) {
-    if (s.limpers == 0) r = (N > 2 && me == N - 2) ? OPEN + .5f : OPEN;
-    else if (N == 2 || (s.limpers == 1 && (s.hist.find('c') != string::npos) && me == N - 1 && s.inv[N - 2] == 1 && !LIMP)) r = 3.5f; // big blind against a small-blind limp
-    else r = 3 + s.limpers + (blind ? 1 : 0);
+    if (s.limpers == 0) r = (N > 2 && me == N - 2 && OPEN < 4) ? OPEN + .5f : OPEN;
+    else if (N == 2 || (s.limpers == 1 && (s.hist.find('c') != string::npos) && me == N - 1 && s.inv[N - 2] == 1 && !LIMP)) r = max(3.5f, OPEN); // big blind against a small-blind limp
+    else r = max(3.f, OPEN) + s.limpers + (blind ? 1 : 0);
   } else if (s.raises == 1) r = s.bet * (ip(s.aggr) ? 3.f : (me == N - 1 ? 4.4f : 4.2f)) + s.callers * s.bet;
   else if (s.raises == 2) r = s.bet * (ip(s.aggr) ? 2.2f : 2.6f) + s.callers * s.bet * .8f;
   else r = s.bet * 2.2f;

@@ -115,6 +115,7 @@
   <div class="barSlot" style:top="{geometry.barTop}px" style:height="{BAR_PX}px">
     <ActionBar
       {legal}
+      players={game.players}
       street={game.street}
       {pot}
       toMatch={game.toMatch}

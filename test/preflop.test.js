@@ -27,8 +27,10 @@ test('hand classes map to the 13x13 grid and back', () => {
 test('the first raise widens seat by seat, and a 6-seat table is a 9-seat table after three folds', () => {
   const widths = Array.from({length: 7}, (_, seat) => share(strategyFor(9, seat, full(9), folds(seat)).raise));
   for (let i = 1; i < 7; i++) assert.ok(widths[i] > widths[i - 1], `seat ${i}: ${widths}`);
-  assert.ok(widths[0] > 0.07 && widths[0] < 0.14, `first of nine opens ${widths[0]}`);
-  assert.ok(widths[6] > 0.38 && widths[6] < 0.52, `button opens ${widths[6]}`);
+  assert.ok(widths[0] > 0.06 && widths[0] < 0.14, `first of nine opens ${widths[0]}`);
+  assert.ok(widths[6] > 0.28 && widths[6] < 0.4, `button opens ${widths[6]}`);
+  // GTO Wizard's live solution opens 19.5% from the cutoff to 5 big blinds (blog, Introducing Multiway Preflop Solving)
+  assert.ok(Math.abs(widths[5] - 0.195) < 0.03, `cutoff opens ${widths[5]}`);
   assert.deepEqual(strategyFor(6, 0, full(6), []).raise, strategyFor(9, 3, full(9), folds(3)).raise);
   assert.ok(share(strategyFor(2, 0, full(2), []).raise) > 0.75);
 });
