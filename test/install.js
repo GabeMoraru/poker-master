@@ -80,7 +80,8 @@ const OFFER_WAIT_MS = 3900;
                 return true;
               },
               scene,
-              {timeout: 10000},
+              // the clip loops in 12.7 s: a busy machine can start here with this scene just gone
+              {timeout: 20000},
             )
             .catch(() => assert.fail(`the dot presses scene ${scene}'s tap, or hides on the Home Screen (${where})`));
 
