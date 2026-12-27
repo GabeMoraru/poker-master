@@ -270,6 +270,8 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
   if (to > 0.4 * stack) to = stack;
   if (entry.to === 0 || s.jam || bet >= stack) to = 0;
   if (stacks.some((x, i) => s.live[i] && Math.abs(x - 100) > 15)) source = 'estimated';
+  // pots with three or four players are played out too coarsely to call solved
+  if (s.callers.length > 1) source = 'estimated';
   // no play that costs clearly more than the best one survives the stretching
   for (let k = 0; k < HANDS; k++) {
     const raise = to ? solved.raiseValue[k] : -Infinity;

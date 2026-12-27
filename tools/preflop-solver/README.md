@@ -23,6 +23,9 @@ caller, 4-bet 2.2x or 2.6x, then all-in.
 
 - Heads-up play after the flop is a coarse version of the real game; pots with three or four players are coarser still,
   and at most four players see a flop.
+- Big offsuit cards behind a raise and two callers are worth too little: AQo in the big blind is rated about 2.5 big blinds
+  below folding, although it is probably close to even. More deals don't change it. The coach marks every situation with
+  two or more callers `estimated`.
 - Pots limped by a seat other than the small blind assume a typical loose limper, because balanced play never limps there.
 - Other opens are blended between the solved sizes (2.5 and 5; heads-up 2.5 and 4.5), or stretched by pot odds. Lines nobody solved, and
   all-ins out of the blue, are estimated from ranges and equity. The coach marks these `adjusted` and `estimated`.
