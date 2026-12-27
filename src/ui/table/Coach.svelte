@@ -1,5 +1,6 @@
 <!-- The coach's menu card between the felt and your moves.
-     Hints: one leading question at a time; you reveal its answer, then the next, until the last is answered by the pick.
+     Hints: one leading question at a time. You answer it with a tap and see how you did and why; at the end your clues
+     stand together, and the move is yours to find: the coach's shows only if you ask.
      Optimal: the move as a brick headline, a picture of why (Picture.svelte), a line of words, and every option with how often balanced play picks it and what it costs
      against the pick, colored by that cost. Under either, a play that punishes this opponent's habits, and the way to the
      full breakdown. Also asks "Sure?" about a costly move. -->
@@ -10,7 +11,7 @@
   import type {LearningMode} from '../../app/settings.svelte.ts';
   import {SEAT_NAMES, type Nudge} from '../../app/tableState.svelte.ts';
   import {costlyFrom} from '../../app/yourMove.svelte.ts';
-  import {chalkIn, popIn, rise, slideOnResize} from '../motion.ts';
+  import {chalkIn, popIn, reveal, rise, slideOnResize} from '../motion.ts';
   import ChalkText from './ChalkText.svelte';
   import {describeAction, type Spot} from './describe.ts';
   import MoveSwatch from './MoveSwatch.svelte';
@@ -49,19 +50,23 @@
     onhighlight: (cards: Card[]) => void;
   } = $props();
 
-  // how far into the hint steps you are: steps shown, and whether the last one's answer is showing
+  // how far into the hint steps you are: steps shown, whether the last one's answer is showing, and what you picked
   let stepsShown = $state(1);
   let answerShown = $state(false);
+  let picked = $state<number | null>(null);
+  let moveShown = $state(false);
   $effect(() => {
     void advice;
     stepsShown = 1;
     answerShown = false;
+    picked = null;
+    moveShown = false;
   });
   const step = $derived(advice?.steps[stepsShown - 1]);
   const lastStep = $derived(!!advice && stepsShown >= advice.steps.length);
-  /** the move itself: Optimal, and where the hints end */
-  const showsPick = $derived(mode === 'optimal' || stepsShown > (advice?.steps.length ?? 0));
-  $effect(() => onhighlight(mode === 'hints' && answerShown ? (step?.cards ?? []) : []));
+  /** the move itself: Optimal, and in Hints once you ask */
+  const showsPick = $derived(mode === 'optimal' || moveShown);
+  $effect(() => onhighlight(mode === 'hints' ? (step?.cards ?? []) : []));
   /** the picture that explains the pick; the chart of hands stands beside the rest, the others over it */
   const picture = $derived(advice?.pictures[0]);
   const chart = $derived(picture?.kind === 'range');
@@ -146,10 +151,19 @@
             </p>
           {/if}
         {:else if step}
+          <!-- how far through the questions you are: a pip per question, inked as you reach it -->
+          {#if !(compact && answerShown)}
+            <span class="stepPips" role="img" aria-label="Question {stepsShown} of {advice.steps.length}">
+              {#each {length: advice.steps.length}, i (i)}
+                <span class={['stepPip', {reached: i < stepsShown}]}></span>
+              {/each}
+            </span>
+          {/if}
           <!-- a short screen shows one thing at a time: the answer takes the question's place -->
           {#if !(compact && answerShown)}
             {#key stepsShown}
-              <h2 class="title" in:chalkIn><ChalkText text={step.question} /></h2>
+              <h2 class="title question" in:chalkIn><ChalkText text={step.question} /></h2>
+              {#if step.clue && !answerShown}<p class="line" in:chalkIn><ChalkText text={step.clue} /></p>{/if}
             {/key}
           {/if}
           {#if answerShown}
@@ -162,17 +176,34 @@
             </div>
           {/if}
           <div class="actions">
-            <!-- how far through the questions you are: a pip per question, inked as you reach it -->
-            <span class="stepPips" role="img" aria-label="Question {stepsShown} of {advice.steps.length}">
-              {#each {length: advice.steps.length}, i (i)}
-                <span class={['stepPip', {reached: i < stepsShown}]}></span>
+            {#if step.choices && !answerShown}
+              {#each step.choices.labels as label, i (`${stepsShown} ${label}`)}
+                <button
+                  class="inkButton choice"
+                  in:chalkIn
+                  onclick={() => {
+                    picked = i;
+                    answerShown = true;
+                  }}
+                >
+                  {label}
+                </button>
               {/each}
-            </span>
-            {#if !answerShown}
+            {:else if step.choices && picked !== null}
+              <!-- how you did, where you tapped -->
+              {const right = $derived(picked === step.choices.right)}
+              <p class={['line verdict', {right}]} data-right={right} in:popIn>
+                {#if right}
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.5 6.5 12.5 13.5 3.5" /></svg>
+                {/if}
+                <span>{right ? 'Right:' : 'Not quite:'} <b>{step.choices.labels[step.choices.right]}</b></span>
+              </p>
+            {/if}
+            {#if !answerShown && !step.choices}
               <button class="inkButton" id="showAnswer" in:popIn onclick={() => (answerShown = true)}>
                 Show answer
               </button>
-            {:else}
+            {:else if answerShown}
               <button
                 class="inkButton"
                 id="nextHint"
@@ -180,11 +211,27 @@
                 onclick={() => {
                   stepsShown++;
                   answerShown = false;
+                  picked = null;
                 }}
               >
-                {lastStep ? 'Show me the move' : 'Next question'}
+                {lastStep ? 'Add it up' : 'Next question'}
               </button>
             {/if}
+          </div>
+        {:else}
+          <!-- the clues together: from here the move is yours to find -->
+          {#if !compact}<h2 class="title" in:chalkIn>So what's your move?</h2>{/if}
+          <dl class="clues" {@attach reveal}>
+            {#each advice.steps as { takeaway: { label, value } } (label)}
+              <div>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            {/each}
+          </dl>
+          <div class="actions">
+            {#if compact}<h2 class="title prompt">Your move?</h2>{/if}
+            <button class="inkButton" id="showMove" in:popIn onclick={() => (moveShown = true)}>Show the move</button>
           </div>
         {/if}
       </div>
@@ -319,8 +366,71 @@
   .compact .actions {
     margin-top: 0;
   }
-  .stepPips {
+  /* the answers share the row evenly */
+  .inkButton.choice {
+    flex: 1;
+    min-width: 0;
+    padding: 0 6px;
+  }
+  .verdict {
     margin-right: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .verdict.right {
+    color: var(--bottle);
+  }
+  .verdict svg {
+    width: 16px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* what you found out, set like prices on a menu: a dotted leader from each clue to its value */
+  .clues {
+    margin: 0;
+    font: 500 17px/1.28 var(--font-ui);
+    color: var(--ink-black);
+  }
+  .compact .clues {
+    font-size: 15px;
+  }
+  .clues div {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .clues div::before {
+    content: '';
+    order: 1;
+    flex: 1;
+    border-bottom: 2px dotted color-mix(in srgb, var(--ink-black) 35%, transparent);
+  }
+  .clues dd {
+    order: 2;
+    margin: 0;
+    font-weight: 700;
+  }
+  .compact .stepPips {
+    top: 17px;
+    right: 16px;
+  }
+  .prompt {
+    margin-right: auto;
+  }
+  /* clear of the pips */
+  .question {
+    padding-right: 54px;
+  }
+  /* how far through the questions you are, in the card's top right corner */
+  .stepPips {
+    position: absolute;
+    top: 22px;
+    right: 20px;
     display: flex;
     gap: 6px;
     padding-left: 2px;

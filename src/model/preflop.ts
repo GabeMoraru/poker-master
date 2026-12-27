@@ -12,7 +12,7 @@ import {
   type Picture,
 } from './advice.ts';
 import {idOf, RANKS, type Card} from './cards.ts';
-import {dollars, percent} from './explain.ts';
+import {dollars, favoriteChoices, percent, percentChoices} from './explain.ts';
 import {BIG_BLIND, type Action} from './game.ts';
 import {CLASS_OF, fromClassWeights, handIndex, type Weights} from './hands.ts';
 import {startingStack, type PublicHand} from './ranges.ts';
@@ -121,7 +121,8 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
   yours.stay[hand] = often('call', 'check');
   const pictures = [{...yours, hand}, win, raisers].filter((p) => p !== null);
 
-  const strength = topShare(hand);
+  // aces are 0.5% of all hands: never "the top 0%"
+  const strength = Math.max(0.01, topShare(hand));
   const steps: HintStep[] = [];
   const behind = view.seats.filter(
     (seat, i) => i !== view.seat && !seat.folded && !view.log.some((action) => action.seat === i),
@@ -129,19 +130,26 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
   if (raiser && theirs && equity !== null) {
     const width = Math.max(0.01, share(theirs));
     steps.push({
-      question: raises.length > 1 ? 'How strong is a re-raise like that?' : 'How strong is that raise?',
+      question: raises.length > 1 ? 'What re-raises like that?' : 'What raises like that?',
+      choices: percentChoices(width, 'Top '),
+      takeaway: {label: 'They raise', value: `the top ${percent(width)}`},
       answer: `About the best ${percent(width)} of hands${width < 0.12 ? ': {-a tight range-}' : width > 0.35 ? ': {+a loose range+}' : ''}.`,
       picture: raisers ?? undefined,
     });
     steps.push({
-      question: 'How does your hand do against that?',
-      answer: `It is in the top ${percent(strength)} of all hands, and wins about ${percent(equity)} against ${solved.rivals > 1 ? `the ${solved.rivals} players in` : 'theirs'}.`,
+      question: 'Are you the favorite?',
+      choices: favoriteChoices(equity),
+      takeaway: {label: 'You win', value: percent(equity)},
+      answer: `Yours is in the top ${percent(strength)} of all hands, and wins about ${percent(equity)} against ${solved.rivals > 1 ? `the ${solved.rivals} players in` : 'theirs'}.`,
       cards: view.hole,
       picture: potOdds === null ? (win ?? undefined) : undefined,
     });
     if (potOdds !== null)
       steps.push({
-        question: 'What price are you getting?',
+        question: 'How often must you win?',
+        clue: `It costs ${dollars(callAmount)} to win ${dollars(pot)}.`,
+        choices: percentChoices(potOdds),
+        takeaway: {label: 'To call, you need', value: percent(potOdds)},
         answer: `${dollars(callAmount)} to win ${dollars(pot)}: you need ${percent(potOdds)}. ${
           behind > 0
             ? 'Someone behind you can still raise, so you need a bit more.'
@@ -151,22 +159,25 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
       });
   } else {
     const opens = share(yours.raise);
+    const toAct = behind ? `${behind === 1 ? 'One player' : `${behind} players`} still to act.` : 'You act last.';
     steps.push({
-      question: 'Who can still wake up with a hand?',
-      answer: `${behind === 1 ? 'One player' : `${behind} players`} still to act. Balanced play raises about the best ${percent(opens)} of hands from this seat.`,
+      question: 'Which hands raise here?',
+      clue: toAct,
+      choices: opens < 0.005 ? undefined : percentChoices(opens, 'Top '),
+      takeaway: {label: 'This seat raises', value: `the top ${percent(opens)}`},
+      answer: `${toAct} Balanced play raises about the best ${percent(opens)} of hands from this seat.`,
       // yours is not ringed yet: finding it is the next question
       picture: yours,
     });
     steps.push({
       question: 'How good is your hand?',
+      choices: percentChoices(strength, 'Top '),
+      takeaway: {label: 'Your hand', value: `in the top ${percent(strength)}`},
       answer: `In the top ${percent(strength)} of all hands. ${suitedness(view.hole)}`,
       cards: view.hole,
       picture: {...yours, hand},
     });
   }
-  const sizing = solved.details.find((detail) => detail.includes('big blinds') && !detail.includes('costs'));
-  if (best.action.type === 'raise' && sizing)
-    steps.push({question: 'How big should the raise be?', answer: inDollars(sizing)});
 
   return {
     best: best.action,
