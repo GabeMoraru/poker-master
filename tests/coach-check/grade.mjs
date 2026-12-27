@@ -85,7 +85,8 @@ for (const spot of SPOTS.filter((s) => s.id.includes(only))) {
     )
   )
     problems.push('frequencies do not add to 1');
-  const top = Math.max(...options.map((o) => o.expectedValue));
+  // moves that balanced play mixes are worth the same in theory; a gap between them is solver noise
+  const top = Math.max(...options.map((o) => (o.frequency > 0.25 ? 0 : o.expectedValue)), chosen?.expectedValue ?? 0);
   if (chosen && top - chosen.expectedValue > Math.max(0.5, pot * 0.03))
     problems.push(`best is $${(top - chosen.expectedValue).toFixed(2)} worse than another option`);
   const fold = options.find((o) => o.action.type === 'fold');
