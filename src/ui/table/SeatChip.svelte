@@ -1,10 +1,14 @@
-<!-- What a seat put in on this street, its last move, or what it won: a chip on the plate's inner corner. -->
+<!-- What a seat put in on this street, its last move, or what it won: chips and a tag on the plate's inner corner. -->
 <script lang="ts">
+  import {untrack} from 'svelte';
   import {HUMAN, table} from '../../app/tableState.svelte.ts';
   import type {GameState} from '../../model/game.ts';
+  import {play} from '../../app/sound.ts';
   import {popIn, popOut, pulse} from '../motion.ts';
+  import {chipCount, chipsFor, stacked} from './chips.ts';
+  import Chips from './Chips.svelte';
   import {money} from './describe.ts';
-  import {chipsToPot, potToWinner} from './flights.ts';
+  import {BET_MS, betOut, chipsToPot, potToWinner} from './flights.ts';
   import type {TableGeometry} from './layout.ts';
 
   let {
@@ -20,17 +24,37 @@
     winnings: number;
   } = $props();
 
+  const CHIP_PX = 18;
+  const TALLEST = 6;
   const WORD: Record<string, string> = {fold: 'Fold', check: 'Check', call: 'Call', raise: 'Raise'};
   const state = $derived(game.seats[seat]);
   const spot = $derived(geometry.seats[seat]);
   /** its last move on this street: what the chip says when it put nothing in */
   const move = $derived(game.log.findLast((action) => action.seat === seat && action.street === game.street));
   const place = $derived(['chip', spot.inner, {top: spot.cardsBelow, you: seat === HUMAN}]);
+  /** where its chips come from: your stack, or an opponent's plate */
+  const source = $derived(seat === HUMAN ? geometry.yourStack : spot);
+
+  // what you hear as you see it: chips put in, a knock for a check, cards slid away
+  let heard = untrack(() => ({bet: state.bet, moves: game.log.length}));
+  $effect(() => {
+    const now = {bet: state.bet, moves: game.log.length};
+    if (now.bet > heard.bet && !game.result)
+      play('chip', {delay: BET_MS * 0.7, times: chipCount(chipsFor(now.bet - heard.bet))});
+    const last = game.log.at(-1);
+    if (now.moves > heard.moves && last?.seat === seat) {
+      if (last.type === 'check') play('knock');
+      if (last.type === 'fold') play('slide');
+    }
+    heard = now;
+  });
 </script>
 
 {#each state.bet && !game.result ? [game.street] : [] as street (street)}
-  <span class={place} data-bet={state.bet} in:popIn out:chipsToPot={geometry.pot}>
-    <i aria-hidden="true"></i><span {@attach pulse(state.bet)}>{money(state.bet)}</span>
+  <span class={place} data-bet={state.bet} in:betOut={source} out:chipsToPot={geometry.pot}>
+    <Chips columns={stacked(chipsFor(state.bet), TALLEST, 2)} width={CHIP_PX} /><span {@attach pulse(state.bet)}>
+      {money(state.bet)}
+    </span>
   </span>
 {/each}
 {#if !state.bet && move && !game.result}
@@ -38,7 +62,7 @@
 {/if}
 {#if table.pot !== 'middle' && winnings}
   <span class={[place, 'won']} in:potToWinner={geometry.pot} out:popOut>
-    <i aria-hidden="true"></i>+{money(winnings)}
+    <Chips columns={stacked(chipsFor(winnings), TALLEST, 2)} width={CHIP_PX} />+{money(winnings)}
   </span>
 {/if}
 
@@ -79,13 +103,14 @@
     top: -14px;
     right: 4px;
   }
-  .chip i {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background:
-      radial-gradient(circle, var(--brick) 0 34%, var(--coaster) 36% 46%, transparent 48%),
-      repeating-conic-gradient(var(--coaster) 0 30deg, var(--brick) 30deg 60deg);
+  /* the chips stand on the felt, at the end nearest the pot */
+  .chip :global(.chips) {
+    align-self: flex-end;
+    margin-bottom: 2px;
+  }
+  .chip.right {
+    flex-direction: row-reverse;
+    padding: 0 3px 0 7px;
   }
   /* the pot, once it is won: clear of the stack it adds to and of the cards turned over */
   .chip.won {
