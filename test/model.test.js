@@ -17,6 +17,7 @@ import {
 } from '../src/model/game.ts';
 import {makeRandom} from '../src/model/random.ts';
 import {noReads, tendencyOf, updateReads} from '../src/model/reads.ts';
+import {showdownOrder} from '../src/model/showdown.ts';
 import {viewFor} from '../src/model/view.ts';
 
 const score = (cards) => evaluate(cards.split(' ').map(idOf));
@@ -151,6 +152,50 @@ test('a habit shows only once there is enough behind it', () => {
   assert.equal(tendencyOf(reads[1]), null);
   for (let i = 0; i < 12; i++) reads = updateReads(reads, folds);
   assert.ok(tendencyOf(reads[1]).folds > 1.25);
+});
+
+test('a showdown runs in casino order, and beaten hands go to the muck', () => {
+  const board = ['2S', '7D', '9C', 'JH', '3S'];
+  const play = (options, moves) => showdownOrder(moves.reduce(applyAction, dealHand({board, ...options})));
+  const [call, check] = [{type: 'call'}, {type: 'check'}];
+  const holes = {0: ['KS', 'KH'], 1: ['QD', 'QC'], 2: ['AS', 'AH']};
+  const preflop = [call, call, check];
+  const checked = [check, check, check];
+  // checked down: left of the button first, and only a better hand shows after that
+  assert.deepEqual(play({players: 3, button: 0, holes}, [...preflop, ...checked, ...checked, ...checked]), [
+    {seat: 1, shows: true},
+    {seat: 2, shows: true},
+    {seat: 0, shows: false},
+  ]);
+  // a river bet: the bettor first, wherever it sits
+  assert.deepEqual(
+    play({players: 3, button: 0, holes}, [
+      ...preflop,
+      ...checked,
+      ...checked,
+      check,
+      {type: 'raise', to: 10},
+      call,
+      call,
+    ]),
+    [
+      {seat: 2, shows: true},
+      {seat: 0, shows: false},
+      {seat: 1, shows: false},
+    ],
+  );
+  // an equal hand shows, to take its half
+  const tie = {0: ['AS', 'KH'], 1: ['AD', 'KC']};
+  assert.ok(play({players: 2, button: 1, holes: tie}, [{type: 'raise', to: 200}, call]).every(({shows}) => shows));
+  // a side pot is shown before the player who is only in the main pot
+  assert.deepEqual(
+    play({players: 3, button: 0, holes, stacks: [200, 50, 200]}, [{type: 'raise', to: 200}, call, call]),
+    [
+      {seat: 2, shows: true},
+      {seat: 0, shows: false},
+      {seat: 1, shows: false},
+    ],
+  );
 });
 
 test('the move that ends a street can be shown before it is swept away', () => {

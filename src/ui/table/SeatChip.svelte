@@ -2,6 +2,7 @@
 <script lang="ts">
   import {HUMAN, table} from '../../app/tableState.svelte.ts';
   import type {GameState} from '../../model/game.ts';
+  import {showdownOrder} from '../../model/showdown.ts';
   import {popIn, popOut, pulse} from '../motion.ts';
   import {money} from './describe.ts';
   import {chipsToPot, potToWinner} from './flights.ts';
@@ -25,6 +26,11 @@
   const spot = $derived(geometry.seats[seat]);
   /** its last move on this street: what the chip says when it put nothing in */
   const move = $derived(game.log.findLast((action) => action.seat === seat && action.street === game.street));
+  const mucked = $derived(
+    showdownOrder(game)
+      .slice(0, table.handsTurned)
+      .some((turn) => turn.seat === seat && !turn.shows),
+  );
   const place = $derived(['chip', spot.inner, {top: spot.cardsBelow, you: seat === HUMAN}]);
 </script>
 
@@ -35,6 +41,9 @@
 {/each}
 {#if !state.bet && move && !game.result}
   <span class={[place, 'said']} in:popIn out:popOut>{WORD[move.type]}</span>
+{/if}
+{#if mucked && table.pot === 'middle'}
+  <span class={[place, 'said']} in:popIn out:popOut>Muck</span>
 {/if}
 {#if table.pot !== 'middle' && winnings}
   <span class={[place, 'won']} in:potToWinner={geometry.pot} out:popOut>

@@ -1,9 +1,9 @@
-<!-- A seat's two cards: face down on the plate, and turned over at the showdown (or all of them after the hand, if you
-     chose so). -->
+<!-- A seat's two cards: face down on the plate, turned over or mucked when its turn comes at the showdown (or all of them
+     turned over after the hand, if you chose so). -->
 <script lang="ts">
-  import {sweepDelay} from '../../app/pace.svelte.ts';
   import {HUMAN, table} from '../../app/tableState.svelte.ts';
   import type {GameState} from '../../model/game.ts';
+  import {showdownOrder} from '../../model/showdown.ts';
   import {dealDelay, dealtFrom, tossed} from './flights.ts';
   import type {TableGeometry} from './layout.ts';
   import TurnedCard from './TurnedCard.svelte';
@@ -24,22 +24,29 @@
   const state = $derived(game.seats[seat]);
   const spot = $derived(geometry.seats[seat]);
   const allShown = $derived(showHands && !!game.result && table.pot === 'paid');
-  const shown = $derived(allShown || (!!game.result?.showdown && !state.folded));
+  /** set once it had its turn at the showdown */
+  const showing = $derived(
+    showdownOrder(game)
+      .slice(0, table.handsTurned)
+      .find((turn) => turn.seat === seat),
+  );
+  const shown = $derived(allShown || !!showing?.shows);
+  const gone = $derived(state.folded || showing?.shows === false);
 </script>
 
 <!-- lists of one: a new deal or street swaps the block, and the old one leaves by itself -->
-{#each seat !== HUMAN && (!state.folded || allShown) ? [table.dealsSoFar] : [] as key (key)}
-  <div class={['cards', spot.inner, {top: spot.cardsBelow, shown}]} style:--turn-delay="{sweepDelay()}ms" out:tossed>
+{#each seat !== HUMAN && (!gone || allShown) ? [table.dealsSoFar] : [] as key (key)}
+  <div class={['cards', spot.inner, {top: spot.cardsBelow, shown}]} out:tossed>
     {#each state.hole as card, i (i)}
       <div
         class="card"
         in:dealtFrom|global={{
           from: geometry.pot,
-          delay: state.folded ? 0 : dealDelay(seat, i, game),
+          delay: gone ? 0 : dealDelay(seat, i, game),
           still: !table.dealtHere,
         }}
       >
-        <TurnedCard card={shown ? card : null} delay={sweepDelay() + i * 90} still={!table.dealtHere} />
+        <TurnedCard card={shown ? card : null} delay={i * 90} still={!table.dealtHere} />
       </div>
     {/each}
   </div>
@@ -74,7 +81,6 @@
   .cards.shown {
     top: -40px;
     width: 64px;
-    transition-delay: var(--turn-delay);
     z-index: 3;
     left: 0;
     translate: 0 0;
@@ -87,7 +93,6 @@
     top: 34px;
   }
   .shown .card {
-    transition-delay: var(--turn-delay);
     width: 31px;
     margin-right: 2px;
   }
