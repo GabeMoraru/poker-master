@@ -307,7 +307,7 @@
     font-size: 22px;
   }
   .compact .content {
-    gap: 4px;
+    gap: 2px;
   }
   .actions {
     display: flex;
@@ -315,6 +315,9 @@
     align-items: center;
     justify-content: flex-end;
     margin-top: 2px;
+  }
+  .compact .actions {
+    margin-top: 0;
   }
   .stepPips {
     margin-right: auto;

@@ -70,8 +70,13 @@
       {/each}
     </ul>
   {:else if picture.kind === 'outs'}
-    <div class="outs" role="img" aria-label="{picture.cards.length} cards help you">
+    <div class="outs" aria-hidden="true">
       {#each picture.cards as card (card)}<span class="out"><CardFace {card} /></span>{/each}
+    </div>
+    <div class="key">
+      <span>{picture.cards.length} cards help</span>
+      <span>Next card <b>{percent(picture.next)}</b></span>
+      {#if picture.byRiver !== null}<span>By the river <b>{percent(picture.byRiver)}</b></span>{/if}
     </div>
   {:else}
     <RangeGrid {...picture} {labels} />
@@ -162,6 +167,9 @@
     .part {
       gap: 3px;
       font-size: 13px;
+    }
+    .out {
+      max-width: 17px;
     }
   }
   .swatch {

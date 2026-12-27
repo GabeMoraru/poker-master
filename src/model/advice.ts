@@ -29,8 +29,8 @@ export type Picture =
   | {kind: 'bet'; action: Action; allIn: boolean; folds: number; winsCalled: number | null; foldsNeeded: number}
   /** what they can hold */
   | {kind: 'hands'; makeup: Makeup}
-  /** cards still to come that complete a draw */
-  | {kind: 'outs'; cards: Card[]}
+  /** cards still to come that complete a draw, and the chance one of them comes next, or by the river (null on the turn) */
+  | {kind: 'outs'; cards: Card[]; next: number; byRiver: number | null}
   /** the 169 starting hands (row * 13 + column, ranks ace to two, suited above the diagonal), and how often each raises
       or only calls or checks. `whose`: yours from this seat, or what the raiser can have. `hand`: your own, to ring. */
   | {kind: 'range'; whose: 'you' | 'raiser'; raise: number[]; stay: number[]; hand: number | null};
