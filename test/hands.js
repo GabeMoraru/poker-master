@@ -56,9 +56,22 @@ try {
   await p.waitForFunction(() => T.coach.advice, null, {timeout: 60000});
   const steps = await p.evaluate(() => T.coach.advice.steps.length);
   for (let i = 0; i < steps; i++) {
-    await p.locator('#showAnswer').tap();
+    // every other question answered wrong: it says so, and goes on
+    const right = await p.evaluate((i) => T.coach.advice.steps[i].choices?.right, i);
+    if (right === undefined) await p.locator('#showAnswer').tap();
+    else {
+      const labels = await p.locator('.choice').count();
+      await p
+        .locator('.choice')
+        .nth(i % 2 ? right : (right + 1) % labels)
+        .tap();
+      assert.equal(await p.locator('.verdict').getAttribute('data-right'), String(i % 2 === 1), 'the verdict');
+    }
     await p.locator('#nextHint').tap();
   }
+  assert.equal(await p.locator('.clues dt').count(), steps, 'every clue stands at the end');
+  assert.equal(await p.locator('.pick').count(), 0, 'the move waits until you ask');
+  await p.locator('#showMove').tap();
   await p.locator('.pick[data-pick]').waitFor();
   await p.locator('.size', {hasText: 'All in'}).tap();
   await p.locator('#raise').tap();

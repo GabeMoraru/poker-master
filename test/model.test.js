@@ -128,6 +128,15 @@ test('advice is legal, ranked and whole on every street, at each table size', ()
         assert.ok(sameAction(advice.best, advice.options[0].action));
         assert.ok(advice.options.every((option) => option.expectedValue <= advice.options[0].expectedValue + 1e-6));
         assert.ok(advice.why && advice.steps.length >= 2, 'words for it');
+        for (const {choices, takeaway, clue} of advice.steps) {
+          assert.doesNotMatch(
+            `${takeaway.label} ${takeaway.value} ${clue}`.replace(/undefined$/, ''),
+            /NaN|undefined|null/,
+          );
+          if (!choices) continue;
+          assert.ok(choices.labels.length > 1 && choices.labels[choices.right], 'an answer to pick');
+          assert.equal(new Set(choices.labels).size, choices.labels.length, `the same answer twice: ${choices.labels}`);
+        }
         for (const text of [advice.why, ...advice.details, ...advice.steps.map((step) => step.answer)])
           assert.doesNotMatch(text, /NaN|undefined|null|Infinity/, text);
         const drawn = [...advice.pictures, ...advice.steps.flatMap((step) => step.picture ?? [])];

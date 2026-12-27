@@ -188,8 +188,13 @@ try {
         const at = `${players} players, ${learning}`;
         await look(at);
         if (learning !== 'hints') continue;
-        await p.locator('#showAnswer').tap();
-        await look(`${at}, an answer`);
+        const steps = await p.evaluate(() => T.coach.advice.steps.length);
+        for (let i = 1; i <= steps; i++) {
+          await p.locator('.choice, #showAnswer').first().tap();
+          await look(`${at}, answer ${i}`);
+          await p.locator('#nextHint').tap();
+          await look(`${at}, after answer ${i}`);
+        }
         await p.evaluate(
           () =>
             (T.table.nudge = {

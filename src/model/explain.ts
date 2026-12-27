@@ -141,7 +141,9 @@ export function explainPostflop(situation: Situation): Words {
 
   const steps: HintStep[] = [
     {
-      question: 'What do you have right now?',
+      question: 'Are you the favorite?',
+      choices: favoriteChoices(numbers.equity),
+      takeaway: {label: 'You win', value: percent(numbers.equity ?? 0)},
       answer: [
         `${capital(holding.name)}${holding.draws.length ? `, plus ${list(holding.draws)}` : ''}.`,
         ...(holding.flushCanLose ? ['{-A higher flush beats it-}.'] : []),
@@ -152,41 +154,86 @@ export function explainPostflop(situation: Situation): Words {
     },
   ];
   if (facing) {
+    // short of the whole pot when you are all in for less than the bet
+    const winnable = view.legal.callAmount / numbers.potOdds! - view.legal.callAmount;
     steps.push({
-      question: 'What price are you getting?',
-      answer: `${dollars(view.legal.callAmount)} to win ${dollars(situation.pot)}: win ${percent(numbers.potOdds!)} of the time to break even.`,
+      question: 'How often must you win?',
+      clue: `It costs ${dollars(view.legal.callAmount)} to win ${dollars(winnable)}.`,
+      choices: percentChoices(numbers.potOdds!),
+      takeaway: {label: 'To call, you need', value: percent(numbers.potOdds!)},
+      answer: `${dollars(view.legal.callAmount)} to win ${dollars(winnable)}: win ${percent(numbers.potOdds!)} of the time to break even.`,
       picture: win ?? undefined,
     });
     steps.push({
       question: 'What bets like that?',
+      choices: likeliestChoices(theirs),
+      takeaway: {label: 'Most often they have', value: GROUP_NAME[groupsBySize(theirs)[0]].toLowerCase()},
       answer: `You beat these hands ${percent(numbers.equity ?? 0)} of the time.`,
       picture: hands,
     });
   } else {
+    const edgeSide = Math.abs(edge) < 0.025 ? 1 : edge > 0 ? 0 : 2;
     steps.push({
-      question: 'Whose cards does this board suit?',
+      question: 'Who does this board suit?',
+      choices: {labels: ['You', 'Both', 'Them'], right: edgeSide},
+      takeaway: {label: 'The board suits', value: ['your hands', 'you both', 'their hands'][edgeSide]},
       answer: `${capital(situation.texture.name)}. ${
-        Math.abs(edge) < 0.025
+        edgeSide === 1
           ? 'It suits both of you about equally.'
-          : edge > 0
-            ? `{+It suits your hands better+}${bets ? ', so betting is easier' : ', though this hand gains little from a bet'}.`
-            : `{-It suits theirs better-}${bets ? ', so a bet needs a good reason, and this hand has one' : ', so check more'}.`
+          : edgeSide === 0
+            ? '{+It suits your hands better+}, so you can bet more of them.'
+            : '{-It suits theirs better-}, so a bet needs a good reason.'
       }`,
       cards: view.board,
     });
     if (bet && betting)
       steps.push({
-        question: 'If you bet, who folds and who calls?',
+        question: situation.opponents > 1 ? 'If you bet, do they all fold?' : 'If you bet, do they fold?',
+        clue: `Say it is ${sizeName(bet.option, situation)}.`,
+        choices: {
+          labels: ['Rarely', 'About half', 'Usually'],
+          right: bet.foldChance < 0.35 ? 0 : bet.foldChance < 0.65 ? 1 : 2,
+        },
+        takeaway: {label: 'To a bet, they fold', value: percent(bet.foldChance)},
         answer: `${capital(sizeName(bet.option, situation))}: when called, you win ${percent(bet.equityWhenCalled ?? 0)}.`,
         picture: betting,
       });
   }
-  if (best.action.type === 'raise')
-    steps.push({
-      question: facing ? 'How big should a raise be?' : 'How big should the bet be?',
-      answer: `${whySize(situation, best, theirs, edge)}${sizes ? ` ${sizes}` : ''}`,
-    });
   return {why, pictures, details, steps};
+}
+
+/** Hints: what you can answer. The line between ahead, even and behind is `standing`'s */
+export const favoriteChoices = (equity: number | null): HintStep['choices'] =>
+  equity === null
+    ? undefined
+    : {labels: ['Favorite', 'About even', 'Underdog'], right: equity >= 0.55 ? 0 : equity >= 0.4 ? 1 : 2};
+/** the right percent among two others well off it, smallest first */
+export function percentChoices(share: number, prefix = ''): NonNullable<HintStep['choices']> {
+  const right = Math.min(99, Math.max(1, Math.round(share * 100)));
+  const apart = right < 15 ? 6 : 12;
+  // its place among the three varies, and keeps them all between 1 and 99
+  let place = right % 3;
+  while (right - place * apart < 1) place--;
+  while (right + (2 - place) * apart > 99) place++;
+  return {labels: [0, 1, 2].map((i) => `${prefix}${right + (i - place) * apart}%`), right: place};
+}
+const GROUP_NAME: Record<keyof Makeup, string> = {
+  strong: 'Two pair+',
+  topPair: 'Top pair',
+  otherPairs: 'Small pair',
+  draws: 'A draw',
+  air: 'Nothing',
+};
+const groupsBySize = (makeup: Makeup) =>
+  (Object.keys(GROUP_NAME) as (keyof Makeup)[]).sort((a, b) => makeup[b] - makeup[a]);
+/** the biggest group and the next two, strongest first; one nearly as big would be as good an answer, so it is left out */
+function likeliestChoices(makeup: Makeup): HintStep['choices'] {
+  const [biggest, ...others] = groupsBySize(makeup);
+  const kept = [biggest, ...others.filter((group) => makeup[group] < makeup[biggest] - 0.05).slice(0, 2)];
+  const shown = (Object.keys(GROUP_NAME) as (keyof Makeup)[]).filter((group) => kept.includes(group));
+  return shown.length < 2
+    ? undefined
+    : {labels: shown.map((group) => GROUP_NAME[group]), right: shown.indexOf(biggest)};
 }
 
 /** from this many pots left to play for, one pair is a small hand for the money */
