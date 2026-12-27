@@ -136,5 +136,48 @@ for (const board of ['Ks8d4c2h7s', 'Kh9h4h2c7s', 'QsJd9c4h2s', '7c7d2sKhKd']) {
   check(`${board}, best replies gain, as a share of the pot`, gain / 2 / spec.pot, 0, 0.01);
   check(`${board}, the solver's own figure for that`, solver.exploitability(), gain / 2 / spec.pot, 0.002);
 }
+
+// ---- A flop is solved on a sample of turn and river cards. Draws must come in as often as they really do.
+for (const [board, draws, straights] of [
+  ['KhJh8c', 'Ah4h,Ah2h,Th7h,9h4h,7h5h,5h4h,Qh3h', 'QsTd,Tc9d,Ts9s'],
+  ['Kh8h3c', 'AhTh,Ah2h,QhTh,9h4h,7h5h,5h4h,Jh6h', '7s6s,7c6d'],
+  ['Td8d7s', 'AdKd,Ad2d,QdJd,5d4d,Kd3d', 'KhJh,6h5h,Jc9c'],
+]) {
+  const theirs = toRange('77+,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,87s,A8s,A7s', board);
+  const flop = cards(board);
+  const rest = Array.from({length: 52}, (_, c) => c).filter((c) => !flop.includes(c));
+  for (const [kind, text, by] of [
+    ['flush draws', draws, 0.015],
+    ['straight draws', straights, 0.015],
+  ]) {
+    const mine = toRange(text, board);
+    const solver = new Solver({board: flop, ranges: [mine, theirs], pot: 20, stack: 100, history: [], minBet: 2});
+    let [sampled, exact, met, pairs] = [0, 0, 0, 0];
+    // the solver's figure for two hands already counts how many of their alikes can meet
+    handsOf(mine).forEach((h, i) =>
+      handsOf(theirs).forEach((o, j) => {
+        sampled += solver.equity[solver.classes[0].of[i] * solver.sizes[1] + solver.classes[1].of[j]];
+        if (!h.some((c) => o.includes(c))) pairs++;
+      }),
+    );
+    for (const a of rest)
+      for (const b of rest) {
+        if (a >= b) continue;
+        const live = (h) => !h.includes(a) && !h.includes(b);
+        const others = handsOf(theirs)
+          .filter(live)
+          .map((h) => [h, score([...h, ...flop, a, b])]);
+        for (const h of handsOf(mine).filter(live)) {
+          const own = score([...h, ...flop, a, b]);
+          for (const [o, their] of others) {
+            if (h.some((c) => o.includes(c))) continue;
+            exact += own > their ? 1 : own === their ? 0.5 : 0;
+            met++;
+          }
+        }
+      }
+    check(`${board}, ${kind}: average win chance`, sampled / pairs, exact / met, by);
+  }
+}
 console.log(`${bad} problems`);
 process.exitCode = bad ? 1 : 0;
