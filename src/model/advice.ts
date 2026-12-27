@@ -38,7 +38,13 @@ export type Picture =
 export interface HintStep {
   /** a question a good player asks here, ending in "?" */
   question: string;
+  /** what you need to know to answer it, shown with the question */
+  clue?: string;
+  /** answers to pick from; without them you think it over and turn the answer up */
+  choices?: {labels: string[]; right: number};
   answer: string;
+  /** the answer in a word or a number, kept for the end, where the clues stand together */
+  takeaway: {label: string; value: string};
   /** cards the step is about, lit while it shows */
   cards?: Card[];
   /** drawn with the answer */
@@ -81,7 +87,7 @@ export interface Advice {
   pictures: Picture[];
   /** further points, most important first (Optimal mode's "more") */
   details: string[];
-  /** Hints mode's walk from what to notice to what to do; the move itself follows the last one */
+  /** Hints mode's walk from what to notice to what to do. It never says the move: that is yours to find, and follows */
   steps: HintStep[];
   numbers: Numbers;
   exploit: Exploit | null;
