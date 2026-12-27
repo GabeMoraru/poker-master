@@ -241,6 +241,26 @@ export function applyAction(previous: GameState, action: Action): GameState {
   return state;
 }
 
+/**
+ * The table as the move that turned `previous` into `game` left it, before the street or hand it ended was cleared away:
+ * its bet is out, nobody acts. Null when it ended nothing, or was a fold (which puts nothing out). For showing only.
+ */
+export function lastMoveOfStreet(previous: GameState, game: GameState): GameState | null {
+  if (previous.handNumber !== game.handNumber || (previous.street === game.street && !game.result)) return null;
+  const move = game.log.at(-1)!;
+  if (move.type === 'fold') return null;
+  return {
+    ...previous,
+    turn: null,
+    log: game.log,
+    seats: previous.seats.map((seat, index) =>
+      index === move.seat
+        ? {...seat, stack: seat.stack - move.added, bet: move.to, total: seat.total + move.added}
+        : seat,
+    ),
+  };
+}
+
 /** finds who acts next after `from`, dealing streets and ending the hand as needed */
 function advance(state: GameState, from: number) {
   const {seats, players} = state;

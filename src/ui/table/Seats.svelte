@@ -1,11 +1,11 @@
-<!-- Every seat's plate on the rail: name, chips behind, its two cards (turned over at the showdown), the dealer button,
-     and what it put in on this street as a chip on the plate's inner corner. A tap on a plate opens the coach's notes
+<!-- Every seat's plate on the rail: name, chips behind, its two cards (turned over at the showdown), and what it
+     put in on this street (or won) as a chip on the plate's inner corner. The dealer button slides from seat to seat. A tap on a plate opens the coach's notes
      on that player. -->
 <script lang="ts">
-  import {SEAT_NAMES} from '../../app/table.svelte.ts';
+  import {SEAT_NAMES, sweepDelay, table} from '../../app/table.svelte.ts';
   import type {GameState, Street} from '../../model/game.ts';
-  import {pulse, popIn} from '../motion.ts';
-  import {chipsToPot, dealtFrom, tossed} from './flights.ts';
+  import {popIn, popOut, pulse} from '../motion.ts';
+  import {chipsToPot, dealDelay, dealtFrom, potToWinner, tossed} from './flights.ts';
   import {money, positionName} from './describe.ts';
   import {PLATE_HEIGHT_PX, type TableGeometry} from './layout.ts';
   import TurnedCard from './TurnedCard.svelte';
@@ -14,23 +14,33 @@
     game,
     geometry,
     dealKey,
+    dealtHere,
+    pot,
     onseat,
-  }: {game: GameState; geometry: TableGeometry; dealKey: number; onseat: () => void} = $props();
+  }: {
+    game: GameState;
+    geometry: TableGeometry;
+    dealKey: number;
+    dealtHere: boolean;
+    pot: 'middle' | 'paying' | 'paid';
+    onseat: () => void;
+  } = $props();
 
   const WORD: Record<string, string> = {fold: 'Fold', check: 'Check', call: 'Call', raise: 'Raise'};
   /** a seat's last move on this street: what its chip says when it put nothing in */
   const lastMove = (seat: number, street: Street) =>
     game.log.findLast((action) => action.seat === seat && action.street === street);
   const showsCards = (seat: number) => !!game.result?.showdown && !game.seats[seat].folded;
-  const won = (seat: number) => !!game.result?.pots.some((pot) => pot.winners.includes(seat));
-  /** cards go out one at a time from the seat after the button, twice round */
-  const dealDelay = (seat: number, card: number) =>
-    ((((seat - game.button - 1 + game.players) % game.players) + card * game.players) * 640) / (2 * game.players);
+  /** what a seat takes out of the pot */
+  const winnings = (seat: number) => (game.result ? game.result.net[seat] + game.seats[seat].total : 0);
+  const dealerSpot = $derived(geometry.seats[game.button]);
 </script>
 
-{#each game.seats as state, seat (`${dealKey}-${seat}`)}
+{#each game.seats as state, seat (seat)}
   {const spot = $derived(geometry.seats[seat])}
   {const move = $derived(lastMove(seat, game.street))}
+  <!-- a won pot counts once it has arrived -->
+  {const stack = $derived(state.stack - (pot === 'paid' ? 0 : winnings(seat)))}
   <div
     class={[
       'seat',
@@ -39,9 +49,9 @@
         top: spot.cardsBelow,
         you: seat === 0,
         folded: state.folded,
-        acting: game.turn === seat,
-        winner: won(seat),
-        out: state.stack === 0,
+        acting: game.turn === seat && !table.settling,
+        winner: pot === 'paid' && winnings(seat) > 0,
+        out: stack === 0,
       },
     ]}
     data-seat={seat}
@@ -50,41 +60,63 @@
     style:width="{geometry.plateWidth}px"
     style:height="{PLATE_HEIGHT_PX}px"
   >
-    {#if seat !== 0 && !state.folded}
-      <div class={['cards', {shown: showsCards(seat)}]} out:tossed>
+    <!-- lists of one: a new deal or street swaps the block, and the old one leaves by itself -->
+    {#each seat !== 0 && !state.folded ? [dealKey] : [] as key (key)}
+      <div class={['cards', {shown: showsCards(seat)}]} style:--turn-delay="{sweepDelay()}ms" out:tossed>
         {#each state.hole as card, i (i)}
-          <div class="card" in:dealtFrom|global={{to: geometry.pot, delay: dealDelay(seat, i)}}>
-            <TurnedCard card={showsCards(seat) ? card : null} delay={i * 90} />
+          <div
+            class="card"
+            in:dealtFrom|global={{from: geometry.pot, delay: dealDelay(seat, i, game), still: !dealtHere}}
+          >
+            <TurnedCard card={showsCards(seat) ? card : null} delay={sweepDelay() + i * 90} still={!dealtHere} />
           </div>
         {/each}
       </div>
-    {/if}
+    {/each}
     <button
       class="plate"
       onclick={onseat}
-      aria-label="{SEAT_NAMES[seat]}, {money(state.stack)}{state.folded ? ', folded' : ''}"
+      aria-label="{SEAT_NAMES[seat]}, {money(stack)}{state.folded ? ', folded' : ''}"
     >
       <span class="name">{SEAT_NAMES[seat]}<i>{positionName(seat, game.button, game.players)}</i></span>
-      <span class="stack" {@attach pulse(state.stack)}>{state.stack ? money(state.stack) : 'All in'}</span>
-    </button>
-    {#if game.button === seat}<span class="dealer" aria-label="dealer button" in:popIn>D</span>{/if}
-    {#if state.bet && !game.result}
-      {#key game.street}
-        <span class="chip" data-bet={state.bet} in:popIn|global out:chipsToPot|global={geometry.pot}>
-          <i aria-hidden="true"></i><span {@attach pulse(state.bet)}>{money(state.bet)}</span>
-        </span>
+      {#key dealKey}
+        <span class="stack" {@attach pulse(stack)}>{stack || pot === 'paid' ? money(stack) : 'All in'}</span>
       {/key}
-    {:else if move && move.type !== 'raise' && move.type !== 'call' && !game.result}
-      <span class="chip said" in:popIn>{WORD[move.type]}</span>
+    </button>
+    {#each state.bet && !game.result ? [game.street] : [] as street (street)}
+      <span class="chip" data-bet={state.bet} in:popIn out:chipsToPot={geometry.pot}>
+        <i aria-hidden="true"></i><span {@attach pulse(state.bet)}>{money(state.bet)}</span>
+      </span>
+    {/each}
+    {#if !state.bet && move && !game.result}
+      <span class="chip said" in:popIn out:popOut>{WORD[move.type]}</span>
+    {/if}
+    {#if pot !== 'middle' && winnings(seat)}
+      <span class="chip won" in:potToWinner={geometry.pot} out:popOut>
+        <i aria-hidden="true"></i>+{money(winnings(seat))}
+      </span>
     {/if}
   </div>
 {/each}
+
+<span
+  class="dealer"
+  aria-label="dealer button"
+  style:translate="{dealerSpot.x + (dealerSpot.inner === 'right' ? 1 : -1) * (geometry.plateWidth / 2 + 0.5)}px {dealerSpot.y -
+    11.5}px"
+>
+  D
+</span>
 
 <style>
   .seat {
     position: absolute;
     translate: -50% -50%;
     z-index: 20;
+  }
+  /* your bet leaves over your cards */
+  .you {
+    z-index: 31;
   }
   .plate {
     appearance: none;
@@ -173,19 +205,22 @@
   .cards.shown {
     top: -40px;
     width: 64px;
+    transition-delay: var(--turn-delay);
     z-index: 3;
   }
   .top .cards.shown {
     top: 33px;
   }
   .shown .card {
+    transition-delay: var(--turn-delay);
     width: 31px;
     margin-right: 2px;
   }
   .dealer {
     position: absolute;
-    top: -3px;
-    right: -10px;
+    left: -9.5px;
+    top: -9.5px;
+    z-index: 32;
     width: 19px;
     height: 19px;
     border-radius: 50%;
@@ -197,10 +232,8 @@
     box-shadow:
       inset 0 0 0 1.5px var(--brick),
       0 2px 4px rgb(0 0 0 / 0.6);
-  }
-  .left .dealer {
-    right: auto;
-    left: -10px;
+    /* it moves on once the old cards are out of its way */
+    transition: translate var(--dur-slow) var(--ease-out) 240ms;
   }
   .chip {
     position: absolute;
@@ -238,6 +271,16 @@
     background:
       radial-gradient(circle, var(--brick) 0 34%, var(--coaster) 36% 46%, transparent 48%),
       repeating-conic-gradient(var(--coaster) 0 30deg, var(--brick) 30deg 60deg);
+  }
+  /* the pot, once it is won: clear of the stack it adds to and of the cards turned over */
+  .chip.won {
+    z-index: 4;
+    bottom: -19px;
+    background: var(--bottle-deep);
+  }
+  .top .chip.won {
+    bottom: auto;
+    top: -19px;
   }
   .chip.said {
     padding: 0 7px;

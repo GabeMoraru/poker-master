@@ -1,10 +1,13 @@
 <!-- The card table: header, the felt with the seats round it, the board and the pot, your two cards, the coach's card, your
      moves, and the bar tab between hands. Reads `table` and `coach` (app/table.svelte.ts) and calls its actions. -->
 <script lang="ts">
+  import {untrack} from 'svelte';
   import type {Card} from '../../model/cards.ts';
   import {legalActions, potSize} from '../../model/game.ts';
   import {
     act,
+    BEAT_MS,
+    boardDelay,
     coach,
     continueAfterHand,
     dismissNudge,
@@ -16,12 +19,13 @@
   } from '../../app/table.svelte.ts';
   import {settings} from '../../app/settings.svelte.ts';
   import {openSheet} from '../../app/ui.svelte.ts';
+  import {reducedMotion} from '../../lib/motion.ts';
   import {popIn, pulse} from '../motion.ts';
   import ActionBar from '../table/ActionBar.svelte';
   import BarTab from '../table/BarTab.svelte';
   import Coach from '../table/Coach.svelte';
   import {money} from '../table/describe.ts';
-  import {dealtFrom, tossed} from '../table/flights.ts';
+  import {dealDelay, dealtFrom, tossed, turnDelay} from '../table/flights.ts';
   import Header from '../table/Header.svelte';
   import {BAR_PX, tableGeometry} from '../table/layout.ts';
   import Seats from '../table/Seats.svelte';
@@ -60,7 +64,19 @@
   );
   const pot = $derived(potSize(game));
   /** the pot in the middle: this street's bets still sit with their players */
-  const potInMiddle = $derived(game.result ? pot : pot - game.seats.reduce((sum, seat) => sum + seat.bet, 0));
+  const potInMiddle = $derived(
+    !game.result ? pot - game.seats.reduce((sum, seat) => sum + seat.bet, 0) : table.pot === 'middle' ? pot : 0,
+  );
+  /** ...and its total grows once they have landed in it */
+  let potShown = $state(untrack(() => potInMiddle));
+  $effect(() => {
+    const total = potInMiddle;
+    const landing = setTimeout(() => (potShown = total), BEAT_MS.sweep);
+    if (reducedMotion.matches || total < untrack(() => potShown)) potShown = total;
+    return () => clearTimeout(landing);
+  });
+  /** your winnings this game: a hand counts once its pot is paid */
+  const yourWinnings = $derived(game.net[HUMAN] - (table.pot === 'paid' ? 0 : (game.result?.net[HUMAN] ?? 0)));
   const you = $derived(game.seats[HUMAN]);
   const legal = $derived(yourTurn() ? legalActions(game) : null);
   const advice = $derived(legal ? coach.advice : null);
@@ -79,7 +95,7 @@
 >
   <div class="safeProbe" {@attach measureSafeArea} aria-hidden="true"></div>
 
-  <Header winnings={game.net[HUMAN]} handNumber={game.handNumber} onmenu={() => openSheet('menu')} />
+  <Header winnings={yourWinnings} handNumber={game.handNumber} onmenu={() => openSheet('menu')} />
 
   <div
     class="felt"
@@ -90,9 +106,9 @@
   ></div>
 
   <div class="pot" style:left="{geometry.pot.x}px" style:top="{geometry.pot.y}px">
-    {#if potInMiddle}
-      <span class="potChip" id="pot" in:popIn aria-label="Pot {money(potInMiddle)}">
-        Pot <b {@attach pulse(potInMiddle)}>{money(potInMiddle)}</b>
+    {#if potShown}
+      <span class="potChip" id="pot" in:popIn aria-label="Pot {money(potShown)}">
+        Pot <b {@attach pulse(potShown)}>{money(potShown)}</b>
       </span>
     {/if}
   </div>
@@ -103,14 +119,30 @@
     style:top="{geometry.board.y}px"
     style:--card-width="{geometry.board.width}px"
   >
-    {#each game.board as card, i (`${table.dealsSoFar}-${i}`)}
-      <div class="boardCard" in:dealtFrom={{to: geometry.pot, delay: i < 3 ? i * 110 : 0}} out:tossed>
-        <TurnedCard {card} lit={highlight.includes(card)} />
+    {#each [table.dealsSoFar] as deal (deal)}
+      <div class="dealt" out:tossed={14}>
+        {#each game.board as card, i (i)}
+          <div class="boardCard" in:dealtFrom={{from: geometry.pot, delay: boardDelay(i)}}>
+            <TurnedCard
+              {card}
+              delay={turnDelay(boardDelay(i))}
+              still={i < table.boardBefore}
+              lit={highlight.includes(card)}
+            />
+          </div>
+        {/each}
       </div>
     {/each}
   </div>
 
-  <Seats {game} {geometry} dealKey={table.dealsSoFar} onseat={() => openSheet('notes')} />
+  <Seats
+    {game}
+    {geometry}
+    dealKey={table.dealsSoFar}
+    dealtHere={table.dealtHere}
+    pot={table.pot}
+    onseat={() => openSheet('notes')}
+  />
 
   <div
     class={['hole', {folded: you.folded}]}
@@ -119,9 +151,14 @@
     style:top="{geometry.hole.y}px"
     style:--card-width="{geometry.hole.width}px"
   >
-    {#each you.hole as card, i (`${table.dealsSoFar}-${i}`)}
-      <div class="holeCard" in:dealtFrom={{to: geometry.pot, delay: 200 + i * 260}} out:tossed>
-        <TurnedCard {card} lit={highlight.includes(card)} />
+    {#each [table.dealsSoFar] as deal (deal)}
+      <div class="dealt" out:tossed={14}>
+        {#each you.hole as card, i (i)}
+          {const delay = $derived(dealDelay(HUMAN, i, game))}
+          <div class="holeCard" in:dealtFrom|global={{from: geometry.pot, delay, still: !table.dealtHere}}>
+            <TurnedCard {card} delay={turnDelay(delay)} still={!table.dealtHere} lit={highlight.includes(card)} />
+          </div>
+        {/each}
       </div>
     {/each}
   </div>
@@ -204,9 +241,15 @@
   .hole {
     position: absolute;
     translate: -50% -50%;
-    display: flex;
+    display: grid;
     justify-content: center;
     z-index: 10;
+  }
+  /* one deal's cards; the next deal's come out over them while they leave */
+  .dealt {
+    grid-area: 1 / 1;
+    display: flex;
+    gap: 4px;
   }
   .potChip {
     padding: 4px 11px;
@@ -221,8 +264,11 @@
     color: var(--text);
     font-size: 16px;
   }
+  /* the new cards come out under it */
+  .pot {
+    z-index: 11;
+  }
   .board {
-    gap: 4px;
     height: calc(var(--card-width) * 1.4);
     width: calc(var(--card-width) * 5 + 16px);
     justify-content: flex-start;
@@ -232,7 +278,6 @@
   }
   .hole {
     z-index: 30;
-    gap: 4px;
     transition: opacity var(--dur-base) var(--ease-out);
   }
   .holeCard {

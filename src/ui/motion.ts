@@ -40,7 +40,10 @@ export const popOut = (node: Element): TransitionConfig =>
       ? fade(node, {duration: REDUCED_FADE_MS})
       : scale(node, {start: 0.3, duration: 180, easing: cubicIn});
 /** Svelte transition: a panel rises into place (as an exit: sinks away, best a little quicker). */
-export const rise = (node: Element, {y = 14, delay = 0, duration = 360} = {}): TransitionConfig =>
+export const rise = (
+  node: Element,
+  {y = 14, delay = 0, duration = 360}: {y?: number | string; delay?: number; duration?: number} = {},
+): TransitionConfig =>
   screenChangeMs()
     ? STILL
     : reducedMotion.matches

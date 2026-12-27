@@ -3,7 +3,7 @@
      have folded, the bar offers to skip to the end of the hand. -->
 <script lang="ts">
   import {BIG_BLIND, type Action, type LegalActions, type Street} from '../../model/game.ts';
-  import {popIn, pulse, rise} from '../motion.ts';
+  import {popIn, popOut, pulse, rise} from '../motion.ts';
   import {describeAction, money} from './describe.ts';
   import {MOVE_ROW_PX, SIZE_ROW_PX} from './layout.ts';
 
@@ -70,7 +70,7 @@
 </script>
 
 {#if legal}
-  <div class="bar" in:rise={{y: 10}}>
+  <div class="bar" in:rise={{y: 10}} out:rise={{y: 10, duration: 150}}>
     {#if raise}
       <div class="sizes" style:height="{SIZE_ROW_PX}px" role="group" aria-label="Bet size">
         <button
@@ -126,14 +126,15 @@
     </div>
   </div>
 {:else if onskip}
-  <div class="skip" in:popIn>
+  <div class="skip" in:popIn out:popOut>
     <button class="coasterButton" id="skip" onclick={onskip}>Skip to the end</button>
   </div>
 {/if}
 
 <style>
   .bar {
-    height: 100%;
+    position: absolute;
+    inset: 0;
     padding: 0 10px;
     display: flex;
     flex-direction: column;
@@ -199,7 +200,8 @@
     outline-offset: 1px;
   }
   .skip {
-    height: 100%;
+    position: absolute;
+    inset: 0;
     display: grid;
     place-items: center;
   }

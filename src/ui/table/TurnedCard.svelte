@@ -5,17 +5,28 @@
   import CardBack from './CardBack.svelte';
   import CardFace from './CardFace.svelte';
 
-  let {card, delay = 0, lit = false}: {card: Card | null; delay?: number; lit?: boolean} = $props();
+  let {
+    card,
+    delay = 0,
+    still = false,
+    lit = false,
+  }: {
+    card: Card | null;
+    delay?: number;
+    /** already showing when it first renders: it does not turn over */
+    still?: boolean;
+    lit?: boolean;
+  } = $props();
   let element: HTMLElement;
-  /** what showed last: null before the first render, so a saved game's cards lie still */
-  let shown: Card | null = null;
+  /** what showed last; undefined before the first render */
+  let shown: Card | null | undefined;
 
   $effect(() => {
-    if (card && card !== shown)
+    if (card && card !== shown && !(still && shown === undefined))
       animate(
         element,
         [
-          {transform: 'translateY(-10px) rotateY(180deg) scale(1.06)'},
+          {transform: 'translateY(0) rotateY(180deg) scale(1)'},
           {transform: 'translateY(-14px) rotateY(90deg) scale(1.1)', offset: 0.45},
           {transform: 'none'},
         ],

@@ -6,7 +6,7 @@
   import {dollars} from '../../model/explain.ts';
   import type {GameState} from '../../model/game.ts';
   import {HUMAN, SEAT_NAMES, type ReviewedMove} from '../../app/table.svelte.ts';
-  import {arrive, EASE} from '../../lib/motion.ts';
+  import {arrive, EASE, screenChangeMs} from '../../lib/motion.ts';
   import {rise} from '../motion.ts';
   import {describeAction, money, signedMoney} from './describe.ts';
 
@@ -42,6 +42,7 @@
   const STREET_NAME = {preflop: 'Preflop', flop: 'Flop', turn: 'Turn', river: 'River'} as const;
 
   function slideUp(node: HTMLElement) {
+    if (screenChangeMs()) return; // back at a finished hand, it slides in with the table
     arrive(
       node,
       [
@@ -55,7 +56,7 @@
 </script>
 
 <!-- settled: the receipt sinks away as the next hand is dealt -->
-<div class="tabWrap" out:rise|global={{y: 60, duration: 240}}>
+<div class="tabWrap" out:rise={{y: '110%', duration: 320}}>
   <article class="tab" style:max-height="calc({room}px - var(--safe-bottom) - 14px)" {@attach slideUp} id="barTab">
     <h2 class={['headline', {ours: yours > 0}]}>{headline}</h2>
     <p class="detail">{detail}</p>

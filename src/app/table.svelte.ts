@@ -5,7 +5,16 @@ import {explainCost} from '../model/explain.ts';
 import type {Advice} from '../model/advice.ts';
 import {castCharacters, type Character, type Difficulty} from '../model/bots.ts';
 import {closeCall, sameAction, valueOf} from '../model/coach.ts';
-import {applyAction, newGame, nextHand, potSize, type Action, type GameState, type Street} from '../model/game.ts';
+import {
+  applyAction,
+  lastMoveOfStreet,
+  newGame,
+  nextHand,
+  potSize,
+  type Action,
+  type GameState,
+  type Street,
+} from '../model/game.ts';
 import {randomSeed} from '../model/random.ts';
 import {noReads, updateReads, type Reads} from '../model/reads.ts';
 import {viewFor} from '../model/view.ts';
@@ -27,14 +36,26 @@ export const BEAT_MS = {
   /** ...once you are out of the hand */
   botAfterYouFold: 260,
   /** the cards flying out at the start of a hand */
-  deal: 1100,
+  deal: 1300,
+  /** the bets on their way into the pot, before anything else moves */
+  sweep: 420,
   /** new cards on the board, before anyone acts */
-  street: 900,
-  /** cards turned over at the end, before the tab */
-  showdown: 1500,
-  /** everyone else folded, before the tab */
-  uncontested: 600,
+  street: 800,
+  /** the move that ends a street stays on the table, before the bets are swept in */
+  lastMove: 480,
+  /** cards turned over at the end, before the pot is paid */
+  showdown: 1400,
+  /** everyone else folded, before the pot is paid */
+  uncontested: 100,
+  /** the pot on its way to the winner */
+  pay: 520,
+  /** the winner lit up, before the tab */
+  paid: 350,
 } as const;
+/** how a street's cards go out: the flop's one after another; with everyone all in, the hands turned over first and then
+    each street in its own time */
+const FLOP_STAGGER_MS = 110;
+const RUNOUT_MS = {hands: 600, street: 850};
 /** beats left once you ask to skip to the end of a hand you folded */
 const SKIP_SCALE = 0.08;
 export const pace = $state({scale: 1});
@@ -84,6 +105,16 @@ export const table = $state({
   moves: [] as ReviewedMove[],
   /** counts every deal: keys the deal animation */
   dealsSoFar: 0,
+  /** this hand was dealt in front of you, so its cards fly out; back at a hand in progress they lie in place */
+  dealtHere: false,
+  /** the board's cards that were already down before the latest ones */
+  boardBefore: 0,
+  /** bets were swept in just before them */
+  betsSwept: false,
+  /** cards are still on their way: nobody is up yet */
+  settling: false,
+  /** a finished hand's pot: in the middle, on its way to the winners, theirs */
+  pot: 'middle' as 'middle' | 'paying' | 'paid',
 });
 
 /** the coach on your decision; `advice` is null while it thinks */
@@ -109,6 +140,7 @@ function restore() {
   if (!saved?.game?.seats || saved.reads?.length !== saved.game.players || !saved.characters) return;
   Object.assign(table, saved);
   table.tabShown = !!saved.game.result;
+  if (saved.game.result) table.pot = 'paid';
 }
 restore();
 
@@ -124,26 +156,67 @@ const wait = (ms: number, then: () => void) => {
   clearTimeout(beat);
   beat = setTimeout(then, ms * pace.scale * (table.skipping ? SKIP_SCALE : 1));
 };
-const settleFor = (ms: number) => (cardsSettleAt = performance.now() + ms * pace.scale);
+let settled: ReturnType<typeof setTimeout> | undefined;
+function settleFor(ms: number) {
+  cardsSettleAt = performance.now() + ms * pace.scale;
+  table.settling = true;
+  clearTimeout(settled);
+  settled = setTimeout(() => (table.settling = false), ms * pace.scale);
+}
+/** ms the bets take into the pot before the cards that follow them move */
+export const sweepDelay = () => (table.betsSwept ? BEAT_MS.sweep : 0);
+
+/** what follows the move on the table when it ended a street or the hand: shown a beat later */
+let upNext: GameState | null = null;
 
 function commit(game: GameState) {
   const previous = table.game;
-  table.game = game;
   coach.advice = null;
   coach.failed = false;
+  if (game.result && !previous?.result) {
+    table.reads = updateReads(table.reads, game);
+    recordHand(game.result.net[HUMAN]);
+  }
+  const lastMove = previous && lastMoveOfStreet(previous, game);
+  if (lastMove) {
+    table.game = lastMove;
+    upNext = game;
+  } else show(game);
+  save(STORAGE_KEYS.game, {...tableSnapshot(), game});
+  schedule();
+}
+function show(game: GameState) {
+  const previous = table.game;
+  upNext = null;
+  table.game = game;
   if (previous?.handNumber !== game.handNumber || !previous) {
     table.tabShown = false;
     table.skipping = false;
     table.moves = [];
     table.dealsSoFar++;
+    table.dealtHere = true;
+    table.boardBefore = 0;
+    table.betsSwept = false;
+    table.pot = 'middle';
     settleFor(BEAT_MS.deal + screenChangeMs());
-  } else if (previous.street !== game.street) settleFor(BEAT_MS.street);
-  if (game.result && !previous?.result) {
-    table.reads = updateReads(table.reads, game);
-    recordHand(game.result.net[HUMAN]);
+  } else {
+    table.boardBefore = previous.board.length;
+    table.betsSwept = previous.seats.some((seat) => seat.bet > 0);
+    if (previous.street !== game.street) settleFor(BEAT_MS.street + sweepDelay());
   }
-  save(STORAGE_KEYS.game, tableSnapshot());
-  schedule();
+  // you skipped to the end: that plays in full
+  if (game.result) table.skipping = false;
+}
+/** when a new card of the board goes out, ms from now */
+export function boardDelay(index: number): number {
+  const {game, boardBefore} = table;
+  const streetsFirst = index < 3 ? 0 : boardBefore < 3 ? index - 2 : index - boardBefore;
+  return (
+    sweepDelay() +
+    (game?.result ? RUNOUT_MS.hands : 0) +
+    (index < 3 ? index * FLOP_STAGGER_MS : 0) +
+    streetsFirst * RUNOUT_MS.street
+  );
 }
 
 /** decides what happens next on its own, if anything, and when */
@@ -151,11 +224,14 @@ function schedule() {
   clearTimeout(beat);
   const game = table.game;
   if (!game || table.screen !== 'table') return;
-  if (game.result) {
-    if (!table.tabShown)
-      wait(game.result.showdown ? BEAT_MS.showdown : BEAT_MS.uncontested, () => (table.tabShown = true));
-    return;
+  if (upNext) {
+    const next = upNext;
+    return wait(BEAT_MS.lastMove, () => {
+      show(next);
+      schedule();
+    });
   }
+  if (game.result) return settleHand(game);
   if (game.turn === HUMAN) return consultCoach(game);
   const settling = Math.max(0, (cardsSettleAt - performance.now()) / pace.scale);
   const think = youAreIn() ? BEAT_MS.bot : BEAT_MS.botAfterYouFold;
@@ -171,6 +247,18 @@ function schedule() {
     return game.toMatch > game.seats[seat].bet ? {type: 'fold'} : {type: 'check'};
   });
   wait(settling + think, () => void move.then((action) => table.game === game && playBotMove(game, action)));
+}
+/** the end of a hand, a beat at a time: the pot goes to its winners, then the tab comes up */
+function settleHand(game: GameState) {
+  if (table.tabShown) return;
+  if (table.pot === 'paid') return wait(BEAT_MS.paid, () => (table.tabShown = true));
+  const paying = table.pot === 'paying';
+  const runout = game.board.length > table.boardBefore ? boardDelay(game.board.length - 1) : sweepDelay();
+  const ending = runout + (game.result!.showdown ? BEAT_MS.showdown : BEAT_MS.uncontested);
+  wait(paying ? BEAT_MS.pay : ending, () => {
+    table.pot = paying ? 'paid' : 'paying';
+    settleHand(game);
+  });
 }
 /** plays a bot's move, unless the table was left meanwhile */
 function playBotMove(game: GameState, action: Action) {
@@ -278,6 +366,9 @@ export function continueAfterHand() {
 }
 export function openTable() {
   table.screen = 'table';
+  table.dealtHere = false;
+  table.boardBefore = table.game?.board.length ?? 0;
+  table.betsSwept = false;
   settleFor(screenChangeMs());
   schedule();
 }
