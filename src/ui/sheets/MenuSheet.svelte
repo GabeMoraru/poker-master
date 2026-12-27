@@ -1,7 +1,7 @@
 <!-- The menu: opponents, players for the next game, the coach's notes on the table, new game, how to play, Add to Home
      Screen (its demo, again), home. The coach is switched by the neon sign in the header, nowhere else. -->
 <script lang="ts">
-  import {DIFFICULTIES} from '../../model/bots.ts';
+  import {DIFFICULTIES} from '../../model/characters.ts';
   import {TABLE_SIZES} from '../../model/game.ts';
   import {settings} from '../../app/settings.svelte.ts';
   import {table} from '../../app/table.svelte.ts';

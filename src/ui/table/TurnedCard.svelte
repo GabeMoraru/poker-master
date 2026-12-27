@@ -36,7 +36,12 @@
   });
 </script>
 
-<div class={['holder', {lit}]} role="img" aria-label={card ? shortName(card) : 'face-down card'} data-card={card}>
+<div
+  class={['holder', {lit, still}]}
+  role="img"
+  aria-label={card ? shortName(card) : 'face-down card'}
+  data-card={card}
+>
   <div class="turning" bind:this={element}>
     {#if card}<div class="side"><CardFace {card} /></div>{/if}
     <div class={['side', {back: card}]}><CardBack /></div>
@@ -73,8 +78,9 @@
   .side.back {
     transform: rotateY(180deg);
   }
-  /* a screen change's snapshot in WebKit ignores backface-visibility: hide the back for the slide */
-  :global(html[data-nav]) .side.back {
+  /* a screen change's snapshot in WebKit ignores backface-visibility: hide the back of a card that lies face
+     up through the slide (one still to turn over shows its back) */
+  :global(html[data-nav]) .still .side.back {
     visibility: hidden;
   }
 </style>

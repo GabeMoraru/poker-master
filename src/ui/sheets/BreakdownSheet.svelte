@@ -1,8 +1,7 @@
 <!-- Everything the coach weighed for the decision in front of you: every option, the numbers behind the pick, the finer
      points, and how sure it can be. -->
 <script lang="ts">
-  import type {Advice} from '../../model/advice.ts';
-  import {closeCall} from '../../model/coach.ts';
+  import {closeCall, type Advice} from '../../model/advice.ts';
   import {dollars, percent} from '../../model/explain.ts';
   import {costlyFrom, SEAT_NAMES} from '../../app/table.svelte.ts';
   import ChalkText from '../table/ChalkText.svelte';

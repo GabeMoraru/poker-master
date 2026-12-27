@@ -1,6 +1,7 @@
 import './styles/app.css';
 import {mount} from 'svelte';
 import App from './App.svelte';
+import {startWithLastSafeArea} from './app/safeArea.ts';
 import {registerServiceWorker, watchForNewBuild} from './app/update.ts';
 import {table} from './app/table.svelte.ts';
 import {offerHomeScreenGuideOnFirstVisit, ui} from './app/ui.svelte.ts';
@@ -13,6 +14,7 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('fresh')) {
 }
 
 enableActivePressStyles();
+startWithLastSafeArea();
 mount(App, {target: document.body});
 // a first visit in Safari: once the front door has lit up and the Aces have all turned over (Home.svelte's INTRO
 // ends near 2.4 s), show how to add the app to the Home Screen; sooner, the sheet rises over the cards mid-flip

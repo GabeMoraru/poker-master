@@ -4,8 +4,7 @@
      against the pick, colored by that cost. Under either, a play that punishes this opponent's habits, and the way to the
      full breakdown. Also asks "Sure?" about a costly move. -->
 <script lang="ts">
-  import type {Advice} from '../../model/advice.ts';
-  import {closeCall} from '../../model/coach.ts';
+  import {closeCall, type Advice} from '../../model/advice.ts';
   import type {Card} from '../../model/cards.ts';
   import type {Action} from '../../model/game.ts';
   import type {LearningMode} from '../../app/settings.svelte.ts';

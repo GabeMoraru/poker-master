@@ -2,9 +2,8 @@
    with its tab. State changes go through `commit`, which saves the game and schedules whatever happens next.
    Components read `table` and `coach` and call the actions. */
 import {explainCost} from '../model/explain.ts';
-import type {Advice} from '../model/advice.ts';
-import {castCharacters, type Character, type Difficulty} from '../model/bots.ts';
-import {closeCall, sameAction, valueOf} from '../model/coach.ts';
+import {castCharacters, type Character, type Difficulty} from '../model/characters.ts';
+import {closeCall, sameAction, valueOf, type Advice} from '../model/advice.ts';
 import {
   applyAction,
   lastMoveOfStreet,

@@ -86,3 +86,29 @@ export function toneSegments(text: string): ToneSegment[] {
   pushPlain(text.slice(plainStart));
   return segments;
 }
+
+/** options within this share of the pot of each other are as good as equal */
+export const CLOSE_CALL_POT_SHARE = 0.02;
+/** ...and never finer than this many dollars */
+const CLOSE_CALL_DOLLARS = 0.25;
+export const closeCall = (pot: number) => Math.max(CLOSE_CALL_DOLLARS, CLOSE_CALL_POT_SHARE * pot);
+export const sameAction = (a: Action, b: Action) =>
+  a.type === b.type && (a.type !== 'raise' || b.type !== 'raise' || a.to === b.to);
+
+/** what an option is worth, reading between the coach's sizes for a size of your own */
+export function valueOf(advice: Advice, action: Action): number | null {
+  const exact = advice.options.find((option) => sameAction(option.action, action));
+  if (exact) return exact.expectedValue;
+  if (action.type !== 'raise') return null;
+  const sizes = advice.options
+    .flatMap((o) => (o.action.type === 'raise' ? [{to: o.action.to, value: o.expectedValue}] : []))
+    .sort((a, b) => a.to - b.to);
+  if (!sizes.length) return null;
+  const above = sizes.findIndex((size) => size.to > action.to);
+  if (above === 0) return sizes[0].value;
+  // shortcut: past the biggest size weighed, each extra dollar is taken to cost 5 cents; after the flop the app asks for
+  // the real value instead (AdviseOptions.alsoTo), so this only judges oversized raises before it
+  if (above < 0) return sizes.at(-1)!.value - 0.05 * (action.to - sizes.at(-1)!.to);
+  const [low, high] = [sizes[above - 1], sizes[above]];
+  return low.value + ((high.value - low.value) * (action.to - low.to)) / (high.to - low.to);
+}

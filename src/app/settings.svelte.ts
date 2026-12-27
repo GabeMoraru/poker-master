@@ -1,5 +1,5 @@
 /* Player settings: the coach, the opponents' difficulty, the table's size. Saved on every change. */
-import {DIFFICULTIES, type Difficulty} from '../model/bots.ts';
+import {DIFFICULTIES, type Difficulty} from '../model/characters.ts';
 import {TABLE_SIZES} from '../model/game.ts';
 import {loadSaved, save, STORAGE_KEYS} from '../lib/storage.ts';
 

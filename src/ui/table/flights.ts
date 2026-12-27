@@ -30,8 +30,9 @@ export const dealDelay = (
   card: number,
   {button, players, handNumber}: {button: number; players: number; handNumber: number},
 ) => (handNumber > 1 ? CLEAR_MS : 0) + (((seat - button - 1 + players) % players) + card * players) * (320 / players);
-/** when a card that flies out after `delay` turns over: as it comes in to land */
-export const turnDelay = (delay: number) => delay + openingDelay() + CARD_FLIGHT_MS * 0.55;
+/** when a card that flies out after `delay` turns over: as it comes in to land, but not inside a screen's slide, whose
+    snapshot in WebKit shows a turning card's wrong side */
+export const turnDelay = (delay: number) => Math.max(delay + openingDelay() + CARD_FLIGHT_MS * 0.55, screenChangeMs());
 
 /** a card sailing out from the middle of the table; `still`: it was already there */
 export function dealtFrom(

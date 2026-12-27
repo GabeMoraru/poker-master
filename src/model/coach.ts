@@ -1,7 +1,7 @@
 /* The coach: `advise(view)` weighs every option for the seat to act and explains the pick. Before the flop it reads the
    preflop strategy (preflop.ts); after it, a solver (solver.ts) on the hands each player can hold (ranges.ts). It sees a
    PlayerView only, never a hidden card, and the same view always gets the same advice. Pure. */
-import type {Advice, Exploit, Numbers, OptionValue} from './advice.ts';
+import {closeCall, sameAction, type Advice, type Exploit, type Numbers, type OptionValue} from './advice.ts';
 import {idOf, rankOf, suitOf, SUITS, type Card} from './cards.ts';
 import {explainPostflop, type Situation} from './explain.ts';
 import {BIG_BLIND, type Action} from './game.ts';
@@ -13,15 +13,11 @@ import {tendencyOf, type Reads} from './reads.ts';
 import {Solver, type Decision, type SolveSpec, type SolverAction} from './solver.ts';
 import type {PlayerView} from './view.ts';
 
-/** options within this share of the pot of each other are as good as equal */
-export const CLOSE_CALL_POT_SHARE = 0.02;
-/** ...and never finer than this many dollars */
-const CLOSE_CALL_DOLLARS = 0.25;
+export {closeCall, sameAction, valueOf} from './advice.ts';
+
 /** an opponent-specific play is worth pointing out from this share of the pot (and dollars) up */
 const EXPLOIT_POT_SHARE = 0.03;
 const EXPLOIT_DOLLARS = 1;
-
-export const closeCall = (pot: number) => Math.max(CLOSE_CALL_DOLLARS, CLOSE_CALL_POT_SHARE * pot);
 
 export interface AdviseOptions {
   /** solver passes, fewer for a quick bot (default: the solver's own) */
@@ -247,9 +243,6 @@ function toAction(solved: SolverAction, stack: number, raise: {min: number; max:
   if (!raise) return null;
   return {type: 'raise', to: Math.min(raise.max, Math.max(raise.min, solved.to >= stack ? stack : solved.to))};
 }
-export const sameAction = (a: Action, b: Action) =>
-  a.type === b.type && (a.type !== 'raise' || b.type !== 'raise' || a.to === b.to);
-
 export interface BetNumbers {
   foldChance: number;
   foldsNeeded: number;
@@ -307,22 +300,4 @@ function exploit(
   const gain = top.expectedValue - usual.expectedValue;
   if (gain < Math.max(EXPLOIT_DOLLARS, EXPLOIT_POT_SHARE * pot)) return null;
   return {action: top.action, seat: opponent, gain, text: `${tendency.seen}: ${tendency.lesson[top.action.type]}.`};
-}
-
-/** what an option is worth, reading between the coach's sizes for a size of your own */
-export function valueOf(advice: Advice, action: Action): number | null {
-  const exact = advice.options.find((option) => sameAction(option.action, action));
-  if (exact) return exact.expectedValue;
-  if (action.type !== 'raise') return null;
-  const sizes = advice.options
-    .flatMap((o) => (o.action.type === 'raise' ? [{to: o.action.to, value: o.expectedValue}] : []))
-    .sort((a, b) => a.to - b.to);
-  if (!sizes.length) return null;
-  const above = sizes.findIndex((size) => size.to > action.to);
-  if (above === 0) return sizes[0].value;
-  // shortcut: past the biggest size weighed, each extra dollar is taken to cost 5 cents; after the flop the app asks for
-  // the real value instead (AdviseOptions.alsoTo), so this only judges oversized raises before it
-  if (above < 0) return sizes.at(-1)!.value - 0.05 * (action.to - sizes.at(-1)!.to);
-  const [low, high] = [sizes[above - 1], sizes[above]];
-  return low.value + ((high.value - low.value) * (action.to - low.to)) / (high.to - low.to);
 }
