@@ -165,7 +165,7 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
       reason = `You win about ${percent(equity ?? 0)} of the time and need ${percent(needed)}, so the call pays.`;
     else if (t.pair && t.high > 5) reason = `${asset(hand)}; without one, you can fold cheaply.`;
     else if (seat === players - 1 && rank === 1)
-      reason = `You already have a blind in, so you need only ${percent(needed)} of the pot to call.`;
+      reason = `You already have a blind in, so winning ${percent(needed)} of the time is enough.`;
     else if (lead !== null && lead > 0.52) reason = `${asset(hand)}; raising would fold out the hands you beat.`;
     else reason = `${asset(hand)}; a call keeps the pot small for now.`;
   } else if (s.jam)

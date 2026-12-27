@@ -52,7 +52,7 @@ Areas that can change at the same time without meeting, and the check for each w
 | Preflop ranges                | `preflop/`, `tools/preflop-solver/`                                         | `check-preflop.mjs`, `preflop.test.js` |
 | Flow and motion               | `app/table`, `app/pace`, `ui/table/flights.ts`, `ui/motion.ts`, `app/sound` | `motion.js`, `sound.js`                |
 | Table layout                  | `ui/table/layout.ts`, `Table`, `Seats`, `Seat*`, `Board`                    | `mobile.js`                            |
-| Coach card and your moves     | `Coach`, `OptionBars`, `ActionBar`, `app/yourMove`                          | `hands.js`, `mobile.js`                |
+| Coach card and your moves     | `Coach`, `Picture`, `RangeGrid`, `OptionBars`, `ActionBar`, `app/yourMove`  | `hands.js`, `mobile.js`                |
 | Sheets and settings           | `ui/sheets/`, `ui/parts/`, `app/settings`                                   | `sheets.js`, `mobile.js`               |
 
 - Before you work in another thread's area, tell that thread. `model/game.ts`, `model/advice.ts` and `app/tableState` are
