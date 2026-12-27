@@ -84,7 +84,10 @@ function asset(hand: number): string {
 /** why the hand is hard to play */
 function flaw(hand: number, tight: boolean): string {
   const t = traits(hand);
-  if (t.pair) return `Pocket ${plural(t.high)} hit a set only one time in eight`;
+  if (t.pair)
+    return t.high <= 4
+      ? `Pocket ${plural(t.high)} are often up against a bigger pair here`
+      : `Pocket ${plural(t.high)} hit a set only one time in eight`;
   if (t.ace && !t.suited)
     return tight
       ? 'A bigger ace is likely to have you beaten when an ace comes'
@@ -149,17 +152,19 @@ export function explain({s, hand, options, best, equity, width, stack, source}: 
     else reason = `${flaw(hand, false)}, even at this low price.`;
   } else if (pick.type === 'raise') {
     const value = equity !== null && equity > (rank === 1 ? 0.55 : 0.5);
-    if (value) reason = `You are ahead of the hands ${who} raises, so make the pot bigger now.`;
+    if (t.ace && t.low === 1) reason = `${asset(hand)}, so take the lead.`;
+    else if (value) reason = `You are ahead of the hands ${who} raises, so make the pot bigger now.`;
     else if (t.ace || t.high <= 1)
       reason = `A bluff that works: your ${RANK[t.high]} makes it less likely that ${who} has a top hand.`;
     else reason = `Raising wins the pot often enough, and the hand can still improve when called.`;
   } else if (pick.type === 'call') {
     if (s.jam)
       reason = `You win about ${percent(equity ?? 0)} of the time and need ${percent(needed)}, so the call pays.`;
-    else if (t.pair && t.high > 4) reason = `${asset(hand)}, and you only need ${percent(needed)} for this price.`;
+    else if (t.pair && t.high > 5) reason = `${asset(hand)}; without one, you can fold cheaply.`;
     else if (seat === players - 1 && rank === 1)
       reason = `You already have a blind in, so you need only ${percent(needed)} of the pot to call.`;
-    else reason = `${asset(hand)}; raising would fold out the hands you beat.`;
+    else if (equity !== null && equity > 0.52) reason = `${asset(hand)}; raising would fold out the hands you beat.`;
+    else reason = `${asset(hand)}; a call keeps the pot small for now.`;
   } else if (s.jam)
     reason = `You win about ${percent(equity ?? 0)} of the time but need ${percent(needed)} to call an all-in.`;
   else reason = `${flaw(hand, tight)}${tight ? `, and ${who} has a strong range` : ''}.`;
