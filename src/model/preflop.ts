@@ -1,41 +1,219 @@
-/* Bridges the preflop strategy (src/preflop, amounts in big blinds, seats in acting order) to the game's view. Pure. */
-import {idOf} from './cards.ts';
+/* Bridges the preflop strategy (src/preflop: amounts in big blinds, seats in acting order) to the game's view: the
+   coach's advice in dollars with its hints, the hands each seat can hold, and the reply to a raiser's habits. Pure. */
+import {advisePreflop, preflopRange, type PreflopSpot} from '../preflop/index.ts';
+import {combos, equityAgainst, strategyFor} from '../preflop/strategy.ts';
+import type {Advice, Exploit, HintStep, OptionValue} from './advice.ts';
+import {idOf, RANKS, type Card} from './cards.ts';
+import {closeCall, potNow, sameAction} from './coach.ts';
+import {dollars, percent} from './explain.ts';
+import {BIG_BLIND, type Action} from './game.ts';
 import {CLASS_OF, fromClassWeights, handIndex, type Weights} from './hands.ts';
 import type {PublicHand} from './ranges.ts';
-// STUB until src/preflop lands
-export function preflopWeights(hand: PublicHand, seat: number): Weights {
-  const acts = hand.log.filter((a) => a.street === 'preflop' && a.seat === seat);
-  const last = acts.at(-1);
-  const raised = acts.some((a) => a.type === 'raise');
-  const top = !last ? 1 : raised ? 0.28 : 0.45;
-  const from = last && !raised && last.type === 'call' ? 0.06 : 0;
-  const share = Array.from({length: 169}, (_, c) => {
-    const [r, col] = [Math.floor(c / 13), c % 13];
-    const [h, l, s] = r === col ? [r, r, 0] : r < col ? [r, col, 1] : [col, r, 0];
-    const score = r === col ? 0.05 + r * 0.03 : h * 0.045 + (l - h) * 0.02 + l * 0.02 + (s ? 0 : 0.08);
-    return score < top * 0.9 && score >= from ? 1 : last ? 0 : 1;
-  });
-  return fromClassWeights(share);
-}
-export const classOfHole = (hole: string[]) => CLASS_OF[handIndex(idOf(hole[0] as never), idOf(hole[1] as never))];
-import type {Advice} from './advice.ts';
+import type {Reads, SeatRead} from './reads.ts';
 import type {PlayerView} from './view.ts';
-import type {Reads} from './reads.ts';
-export function advisePreflopView(view: PlayerView, _reads?: Reads): Advice {
-  const best = view.legal.canCheck
-    ? ({type: 'check'} as const)
-    : view.log.length % 3 !== 1 && view.toMatch < 40
-      ? ({type: 'call'} as const)
-      : ({type: 'fold'} as const);
+
+/** a seat's place in the preflop order: 0 acts first, the big blind last */
+const placeOf = (hand: Pick<PublicHand, 'players' | 'button'>, seat: number) =>
+  hand.players === 2 ? (seat - hand.button + 2) % 2 : (seat - hand.button - 3 + 2 * hand.players) % hand.players;
+
+function spotOf(hand: PublicHand, hero: number, hole: readonly Card[]): PreflopSpot {
+  const stacks = Array.from({length: hand.players}, () => 0);
+  hand.seats.forEach((seat, i) => (stacks[placeOf(hand, i)] = (seat.stack + seat.total) / BIG_BLIND));
+  const [high, low] = [...hole].sort((a, b) => idOf(b) - idOf(a));
+  const suits = high[0] === low[0] ? '' : high[1] === low[1] ? 's' : 'o';
   return {
-    best,
-    options: [{action: best, allIn: false, expectedValue: 0, frequency: 1}],
-    isCloseCall: false,
-    why: 'Stub.',
-    details: [],
-    steps: [],
-    numbers: {equity: null, potOdds: null, foldChance: null, foldsNeeded: null, equityWhenCalled: null},
-    exploit: null,
-    source: 'estimated',
+    players: hand.players,
+    hero: placeOf(hand, hero),
+    hand: `${high[0]}${low[0]}${suits}`,
+    stacks,
+    actions: hand.log
+      .filter((action) => action.street === 'preflop')
+      .map(({seat, type, to}) => ({seat: placeOf(hand, seat), type, to: to / BIG_BLIND})),
   };
+}
+
+/** the hands a seat gets to the flop with, by how likely it plays each the way it did */
+export function preflopWeights(hand: PublicHand, seat: number): Weights {
+  const spot = spotOf(hand, seat, ['AS', 'AH']);
+  return fromClassWeights(preflopRange(spot, spot.hero));
+}
+
+/** the 169 hand classes, strongest first by how often they win against any two cards */
+const STRONGEST_FIRST = (() => {
+  const any = new Float32Array(169).fill(1);
+  const wins = Array.from({length: 169}, (_, hand) => equityAgainst(hand, any));
+  return wins.map((_, hand) => hand).sort((a, b) => wins[b] - wins[a]);
+})();
+/** the share of all hands at least this strong */
+function topShare(hand: number): number {
+  const upTo = STRONGEST_FIRST.slice(0, STRONGEST_FIRST.indexOf(hand) + 1);
+  return upTo.reduce((sum, h) => sum + combos(h), 0) / 1326;
+}
+const share = (weights: ArrayLike<number>) =>
+  Array.from(weights).reduce((sum, weight, hand) => sum + weight * combos(hand), 0) / 1326;
+
+/** the strategy's words are in big blinds; the table's money is dollars */
+const inDollars = (text: string) =>
+  text
+    .replace(/([\d.]+) big blinds/g, (_, blinds: string) => dollars(+blinds * BIG_BLIND))
+    .replace(
+      /costs ([\d.]+) to win ([\d.]+)/,
+      (_, cost: string, pot: string) => `costs ${dollars(+cost * BIG_BLIND)} to win ${dollars(+pot * BIG_BLIND)}`,
+    );
+
+export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
+  const spot = spotOf(view, view.seat, view.hole);
+  const solved = advisePreflop(spot);
+  const {legal} = view;
+  const options: OptionValue[] = [];
+  let best: OptionValue | undefined;
+  solved.options.forEach((option, i) => {
+    let action: Action = {type: option.type as 'fold' | 'check' | 'call'};
+    if (option.type === 'raise') {
+      if (!legal.raise) return;
+      const to = Math.round(option.to * BIG_BLIND);
+      action = {type: 'raise', to: Math.min(legal.raise.max, Math.max(legal.raise.min, to))};
+    }
+    const value: OptionValue = {
+      action,
+      allIn: option.allIn,
+      expectedValue: option.ev * BIG_BLIND,
+      frequency: option.freq,
+    };
+    options.push(value);
+    if (i === solved.best) best = value;
+  });
+  options.sort((a, b) => b.expectedValue - a.expectedValue);
+  best ??= options[0];
+  const ranked = [best, ...options.filter((option) => option !== best)];
+  const pot = potNow(view);
+  const hand = CLASS_OF[handIndex(idOf(view.hole[0]), idOf(view.hole[1]))];
+
+  const raises = view.log.filter((action) => action.type === 'raise');
+  const raiser = raises.at(-1);
+  const theirs = raiser && preflopRange(spot, placeOf(view, raiser.seat));
+  const equity = theirs ? equityAgainst(hand, theirs) : null;
+  const {callAmount} = legal;
+  const potOdds = callAmount && raiser ? callAmount / (pot + callAmount) : null;
+
+  const strength = topShare(hand);
+  const steps: HintStep[] = [];
+  const behind = view.seats.filter(
+    (seat, i) => i !== view.seat && !seat.folded && !view.log.some((action) => action.seat === i),
+  ).length;
+  if (raiser && theirs && equity !== null) {
+    const width = Math.max(0.01, share(theirs));
+    steps.push({
+      question: raises.length > 1 ? 'How strong is a re-raise like that?' : 'How strong is that raise?',
+      answer: `About the best ${percent(width)} of hands${width < 0.12 ? ': {-a tight range-}' : width > 0.35 ? ': {+a loose range+}' : ''}.`,
+    });
+    steps.push({
+      question: 'How does your hand do against that?',
+      answer: `It is in the top ${percent(strength)} of all hands, and wins about ${percent(equity)} against theirs.`,
+      cards: view.hole,
+    });
+    if (potOdds !== null)
+      steps.push({
+        question: 'What price are you getting?',
+        answer: `${dollars(callAmount)} to win ${dollars(pot)}: you need ${percent(potOdds)}. ${
+          behind > 0
+            ? 'Someone behind you can still raise, so you need a bit more.'
+            : 'Acting first after the flop costs you some of it, acting last adds some.'
+        }`,
+      });
+  } else {
+    const opens = share(strategyFor(spot.players, spot.hero, spot.stacks, spot.actions).raise);
+    steps.push({
+      question: 'Who can still wake up with a hand?',
+      answer: `${behind === 1 ? 'One player' : `${behind} players`} still to act. Balanced play raises about the best ${percent(opens)} of hands from this seat.`,
+    });
+    steps.push({
+      question: 'How good is your hand?',
+      answer: `In the top ${percent(strength)} of all hands. ${suitedness(view.hole)}`,
+      cards: view.hole,
+    });
+  }
+  const sizing = solved.details.find((detail) => detail.includes('big blinds') && !detail.includes('costs'));
+  if (best.action.type === 'raise' && sizing)
+    steps.push({question: 'How big should the raise be?', answer: inDollars(sizing)});
+
+  return {
+    best: best.action,
+    options: ranked,
+    isCloseCall: ranked
+      .slice(1)
+      .some((o) => o.frequency > 0.05 && o.expectedValue >= best!.expectedValue - closeCall(pot)),
+    why: inDollars(solved.reason),
+    details: [`${solved.label}.`, ...solved.details.map(inDollars)],
+    steps,
+    numbers: {equity, potOdds, foldChance: null, foldsNeeded: null, equityWhenCalled: null},
+    exploit:
+      raiser && theirs && reads ? exploitRaiser(ranked, hand, theirs, reads[raiser.seat], raiser.seat, pot) : null,
+    source: solved.source,
+  };
+}
+
+function suitedness(hole: readonly Card[]): string {
+  const [a, b] = hole.map((card) => RANKS.indexOf(card[0] as never));
+  if (a === b) return 'A pair can win unimproved, or hit a set one flop in eight.';
+  const suited = hole[0][1] === hole[1][1];
+  const gap = Math.abs(a - b);
+  const close = gap <= 3 && Math.max(a, b) >= 5;
+  return suited && close
+    ? 'Suited and close together: {+it plays better than it looks+}.'
+    : suited
+      ? 'Being suited adds a few flushes.'
+      : close
+        ? 'Not suited, so mostly straights and pairs.'
+        : 'Neither suited nor close together: {-it mostly makes one pair-}.';
+}
+
+/** hands before a raising habit counts, and how far off typical it must be */
+const FEWEST_HANDS = 15;
+const NOTABLE = 1.5;
+/** how often a balanced player raises before the flop, by table size (measured: tools/simulate.mjs) */
+export const TYPICAL_RAISES: Record<number, number> = {2: 0.55, 6: 0.22, 9: 0.16};
+
+/** the better reply to someone who raises far more, or far less, than balanced play does */
+function exploitRaiser(
+  options: OptionValue[],
+  hand: number,
+  theirs: Float32Array,
+  read: SeatRead | undefined,
+  seat: number,
+  pot: number,
+): Exploit | null {
+  if (!read || read.hands < FEWEST_HANDS) return null;
+  const typical = TYPICAL_RAISES[read.players];
+  const ratio = (read.raisedHands + 10 * typical) / (read.hands + 10) / typical;
+  if (ratio < NOTABLE && ratio > 1 / NOTABLE) return null;
+  const shift = equityAgainst(hand, resized(theirs, ratio)) - equityAgainst(hand, theirs);
+  // a rougher or finer range moves every way of staying in by about its change in equity, on the pot it plays for
+  const against = options.map((option) => {
+    const {action} = option;
+    const plays = action.type === 'fold' ? 0 : action.type === 'raise' ? Math.min(2 * action.to, 3 * pot) : 1.5 * pot;
+    return {...option, expectedValue: option.expectedValue + shift * plays};
+  });
+  const top = against.reduce((a, b) => (b.expectedValue > a.expectedValue ? b : a));
+  const usual = against.find((option) => sameAction(option.action, options[0].action))!;
+  const gain = top.expectedValue - usual.expectedValue;
+  if (gain < 0.5) return null;
+  const seen = `raised ${read.raisedHands} of ${read.hands} hands`;
+  return {
+    action: top.action,
+    seat,
+    gain,
+    text: `${seen}: ${ratio > 1 ? 'that is a loose raiser, so your hand is worth more' : 'that is a tight raiser, so your hand is worth less'}.`,
+  };
+}
+/** the strongest `ratio` times as many hands as the range holds, in the order of raw strength */
+function resized(range: Float32Array, ratio: number): Float32Array {
+  let room = share(range) * ratio;
+  const next = new Float32Array(169);
+  for (const hand of STRONGEST_FIRST) {
+    if (room <= 0) break;
+    next[hand] = 1;
+    room -= combos(hand) / 1326;
+  }
+  return next;
 }

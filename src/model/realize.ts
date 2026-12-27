@@ -51,6 +51,9 @@ const TABLES: {outOfPosition: Curves[]; inPosition: Curves[]} = {
 };
 /** no real hand is a purer draw than this */
 const MOST_SWING = 0.6;
+/** plain equity's part in the answer: the turns behind the table used one bet size, which punishes middling hands more
+    than the several sizes of real play do */
+const PLAIN = 0.25;
 
 const along = (curve: number[], equity: number) => {
   const at = Math.min(9, Math.floor(equity * 10));
@@ -66,7 +69,8 @@ export function realizedShare(equity: number, swing: number, inPosition: boolean
   const table = inPosition ? TABLES.inPosition : TABLES.outOfPosition;
   const bend = Math.min(MOST_SWING, swing);
   const share = (row: number) =>
-    along(table[row].steady, equity) * (1 - bend) + along(table[row].swinging, equity) * bend;
+    PLAIN * equity +
+    (1 - PLAIN) * (along(table[row].steady, equity) * (1 - bend) + along(table[row].swinging, equity) * bend);
   if (behind <= DEPTHS[0]) {
     const part = behind / DEPTHS[0];
     return equity * (1 - part) + share(0) * part;

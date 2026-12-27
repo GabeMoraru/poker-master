@@ -4,6 +4,8 @@ import type {GameState} from './game.ts';
 import type {Tendency} from './solver.ts';
 
 export interface SeatRead {
+  /** at the table: how often a hand is worth playing depends on it */
+  players: number;
   hands: number;
   /** hands it put money in before the flop by choice */
   playedHands: number;
@@ -21,6 +23,7 @@ export type Reads = SeatRead[];
 
 export const noReads = (players: number): Reads =>
   Array.from({length: players}, () => ({
+    players,
     hands: 0,
     playedHands: 0,
     raisedHands: 0,
