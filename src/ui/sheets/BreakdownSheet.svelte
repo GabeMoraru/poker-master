@@ -24,7 +24,7 @@
       case 'hands':
         return 'What they can have';
       case 'outs':
-        return `${picture.cards.length} cards that help you`;
+        return 'Cards that help you';
       case 'range':
         return picture.whose === 'you' ? 'Every hand from your seat' : 'Hands that raise like that';
     }
@@ -46,6 +46,8 @@
         /> fold. Yours is ringed.{/if}
       Suited hands (s) are above the pairs, offsuit (o) below.
     </p>
+  {:else if picture.kind === 'outs'}
+    <p class="small">Shortcut at the table: roughly 2% per card, for each card still to come.</p>
   {:else if picture.kind === 'bet' && (picture.winsCalled ?? 0) < 0.5}
     <p class="small">With no other way to win, it profits once {percent(picture.foldsNeeded)} fold.</p>
   {/if}

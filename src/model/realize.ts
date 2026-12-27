@@ -51,9 +51,9 @@ const TABLES: {outOfPosition: Curves[]; inPosition: Curves[]} = {
 };
 /** no real hand is a purer draw than this */
 const MOST_SWING = 0.6;
-/** plain equity's part in the answer: the turns behind the table used one bet size, which punishes middling hands more
-    than the several sizes of real play do */
-const PLAIN = 0.25;
+/** plain equity's part in the answer: the turns behind the table used one bet size and were solved only roughly, and both
+    punish middling hands too much (solved six times as long, hands with 30 to 55% equity win 2 to 8% of the pot more) */
+const PLAIN = 0.35;
 
 const along = (curve: number[], equity: number) => {
   const at = Math.min(9, Math.floor(equity * 10));

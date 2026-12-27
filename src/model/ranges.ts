@@ -8,8 +8,9 @@ import {preflopWeights} from './preflop.ts';
 import {Solver, type Range, type SolverAction} from './solver.ts';
 import type {PlayerView} from './view.ts';
 
-/** a share of every hand survives each action: people do odd things */
-const SURPRISE = 0.02;
+/** a share of every hand survives each action: people do odd things, and no one can be sure what you hold. With less, a
+    hopeless hand looks like a good bluff because the few hands you are left with are nearly all strong. */
+const SURPRISE = 0.05;
 /** hands below this share of the likeliest are left out of a solve */
 const TRIM = 0.03;
 

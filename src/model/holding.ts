@@ -13,6 +13,8 @@ export interface Holding {
   /** cards left that complete a draw */
   outs: number;
   outCards: Card[];
+  /** a flush draw that a higher flush can still beat */
+  flushCanLose: boolean;
   /** the cards that make the hand, for lighting up */
   cards: Card[];
 }
@@ -27,9 +29,15 @@ export function readHolding(hole: readonly number[], board: readonly number[]): 
   const boardRanks = [...new Set(board.map(rankOf))].sort((a, b) => b - a);
   const boardCategory = categoryOf(evaluate(board));
   const [high, low] = [Math.max(...hole.map(rankOf)), Math.min(...hole.map(rankOf))];
-  const {draws, outs, outCards, cards: drawCards} = board.length < 5 ? findDraws(hole, board, category) : NO_DRAWS;
+  const {
+    draws,
+    outs,
+    outCards,
+    flushCanLose,
+    cards: drawCards,
+  } = board.length < 5 ? findDraws(hole, board, category) : NO_DRAWS;
   const lit = (ranks: number[]) => all.filter((card) => ranks.includes(rankOf(card))).map(cardOf);
-  const base = {draws, outs, outCards};
+  const base = {draws, outs, outCards, flushCanLose};
 
   if (category >= 2) {
     // a pair or better that is all on the board belongs to everyone
@@ -116,11 +124,12 @@ function strongestFive(cards: readonly number[], score: number): Card[] {
   return cards.map(cardOf);
 }
 
-const NO_DRAWS = {draws: [] as string[], outs: 0, outCards: [] as Card[], cards: [] as Card[]};
+const NO_DRAWS = {draws: [] as string[], outs: 0, outCards: [] as Card[], flushCanLose: false, cards: [] as Card[]};
 function findDraws(hole: readonly number[], board: readonly number[], category: number) {
   if (category >= 4) return NO_DRAWS;
   const all = [...hole, ...board];
   const draws: string[] = [];
+  let flushCanLose = false;
   const outs = new Set<number>();
   const cards = new Set<number>();
   const rest = Array.from({length: 52}, (_, card) => card).filter((card) => !all.includes(card));
@@ -132,6 +141,7 @@ function findDraws(hole: readonly number[], board: readonly number[], category: 
     const higher = Array.from({length: 13}, (_, r) => r).filter(
       (r) => r > high && !suited.some((card) => rankOf(card) === r),
     ).length;
+    flushCanLose = higher > 0;
     draws.push(higher === 0 ? 'the nut flush draw' : 'a flush draw');
     for (const card of rest) if ((card & 3) === suit) outs.add(card);
     suited.forEach((card) => cards.add(card));
@@ -151,7 +161,17 @@ function findDraws(hole: readonly number[], board: readonly number[], category: 
     for (const card of rest) if (straightRanks.includes(rankOf(card))) outs.add(card);
     if (!cards.size) hole.forEach((card) => cards.add(card));
   }
-  return {draws, outs: outs.size, outCards: [...outs].map(cardOf), cards: [...cards].map(cardOf)};
+  return {draws, outs: outs.size, outCards: [...outs].map(cardOf), flushCanLose, cards: [...cards].map(cardOf)};
+}
+
+/** three of a suit on the board and its highest missing card in your hand, short of the flush: that card's rank */
+export function flushBlocker(hole: readonly number[], board: readonly number[]): string | null {
+  const suit = [0, 1, 2, 3].find((s) => board.filter((card) => (card & 3) === s).length === 3);
+  const mine = hole.filter((card) => (card & 3) === suit);
+  if (mine.length !== 1) return null;
+  let missing = 12;
+  while (board.includes(missing * 4 + suit!)) missing--;
+  return rankOf(mine[0]) === missing ? one(missing) : null;
 }
 
 export interface BoardTexture {
