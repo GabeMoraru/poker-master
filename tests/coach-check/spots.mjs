@@ -1032,9 +1032,10 @@ export const SPOTS = [
     turn: 'BB x, BTN x',
     river: 'BB x, BTN b5',
     good: ['fold', 'call'],
-    bad: ['raise'],
+    ok: ['raise'],
+    bad: [],
     certainty: 'lean',
-    why: 'Any heart beats the straight, so a raise is called only by better.',
+    why: 'Any heart beats the straight, but the bet comes after two checks; calling is the natural play.',
   },
 
   // ---- Heads-up play
