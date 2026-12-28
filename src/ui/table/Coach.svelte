@@ -314,6 +314,15 @@
   .compact .answer {
     gap: 3px;
   }
+  /* three kinds of hands, a line over them and a full-size button just fit */
+  .compact .answer:has(:global(.hands)) .line {
+    line-height: 1.1;
+  }
+  .compact .answer :global(.hands) {
+    row-gap: 0;
+    font-size: 14px;
+    line-height: 1.05;
+  }
   /* the picture is the answer: drawn large where there is room */
   .coach:not(.compact) .answer {
     --bar: 22px;

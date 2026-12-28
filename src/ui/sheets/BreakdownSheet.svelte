@@ -21,13 +21,11 @@
       case 'bet':
         return `If you ${picture.allIn ? 'go all in' : describeAction(picture.action, spot).toLowerCase()}`;
       case 'hands':
-        return 'What they can have';
+        return 'What they can have. Green: you beat it';
       case 'outs':
         return 'Cards that help you';
       case 'price':
         return 'The price';
-      case 'board':
-        return 'Who the board suits';
       case 'range':
         return picture.whose === 'you' ? 'Every hand from your seat' : 'Hands that raise like that';
     }

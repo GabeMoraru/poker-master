@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {advise, closeCall, sameAction, valueOf} from '../src/model/coach.ts';
 import {botAction, castCharacters} from '../src/model/bots.ts';
 import {idOf} from '../src/model/cards.ts';
-import {percentChoices} from '../src/model/explain.ts';
+import {ordered, outsChoices} from '../src/model/explain.ts';
 import {nextChips, roundToChips} from '../src/model/chips.ts';
 import {describeScore, evaluate} from '../src/model/evaluate.ts';
 import {
@@ -168,7 +168,7 @@ test('advice is legal, ranked and whole on every street, at each table size', ()
         }
         assert.ok(sameAction(advice.best, advice.options[0].action));
         assert.ok(advice.options.every((option) => option.expectedValue <= advice.options[0].expectedValue + 1e-6));
-        assert.ok(advice.why && advice.steps.length >= 2, 'words for it');
+        assert.ok(advice.why && advice.steps.length, 'words for it');
         for (const {choices, takeaway, clue} of advice.steps) {
           assert.doesNotMatch(
             `${takeaway.label} ${takeaway.value} ${JSON.stringify(clue)}`.replace(/undefined$/, ''),
@@ -188,7 +188,10 @@ test('advice is legal, ranked and whole on every street, at each table size', ()
           const shares = {
             win: () => [picture.equity, picture.needed ?? 0],
             bet: () => [picture.folds, picture.winsCalled ?? 0, picture.foldsNeeded],
-            hands: () => [Object.values(picture.makeup).reduce((sum, share) => sum + share)],
+            hands: () => [
+              Object.values(picture.makeup).reduce((sum, share) => sum + share),
+              ...Object.entries(picture.beaten).map(([group, share]) => share / (picture.makeup[group] || 1)),
+            ],
             outs: () => (picture.cards.some((card) => [...view.hole, ...view.board].includes(card)) ? [NaN] : []),
             price: () => [picture.call / (picture.call + picture.pot)],
             board: () => [Math.abs(picture.edge), picture.even],
@@ -447,21 +450,22 @@ test('a small pair hears what its call must bring back', () => {
 
 test("a hint's right answer stands in every place about as often", () => {
   const places = [0, 0, 0];
-  for (let seed = 1; seed <= 400; seed++) {
+  for (let seed = 1; seed <= 600; seed++) {
     const view = viewFor(newGame(6, seed), 0);
-    // the shares that seats raise, where the middle was right five times in six
-    for (const share of [0.11, 0.13, 0.17, 0.23, 0.4]) {
-      const {labels, right} = percentChoices(share, view);
+    for (const outs of [9, 12, 15]) {
+      const {labels, right} = outsChoices(outs, view);
       places[right]++;
-      assert.equal(labels[right], `${Math.round(share * 100)}%`);
+      assert.equal(labels[right], String(outs));
     }
-    for (let percent = 0; percent <= 100; percent++) {
-      const numbers = percentChoices(percent / 100, view).labels.map(parseFloat);
-      assert.ok(numbers[0] >= 1 && numbers[2] <= 99 && numbers[1] - numbers[0] >= 4, `${numbers}`);
+    for (let outs = 1; outs <= 21; outs++) {
+      const numbers = outsChoices(outs, view).labels.map(Number);
+      assert.ok(numbers[0] >= 1 && numbers[0] < numbers[1] && numbers[1] < numbers[2], `${numbers}`);
     }
+    const {labels, right} = ordered(['a', 'b', 'c'], seed % 3, view, 1);
+    assert.equal(labels[right], 'abc'[seed % 3]);
   }
   assert.ok(
-    places.every((count) => count > 580 && count < 750),
+    places.every((count) => count > 520 && count < 680),
     `${places}`,
   );
 });

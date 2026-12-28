@@ -16,6 +16,7 @@ import type {Action} from './game.ts';
 import {HIGH, LOW, strengthsOn, type Weights} from './hands.ts';
 import {flushBlocker, readHolding, type BoardTexture, type Holding} from './holding.ts';
 import {idOf} from './cards.ts';
+import {evaluate} from './evaluate.ts';
 import {nextRandom} from './random.ts';
 import type {PlayerView} from './view.ts';
 
@@ -46,8 +47,11 @@ export const dollars = (amount: number) => {
   return `${rounded < 0 ? '-' : ''}$${Number.isInteger(rounded) ? Math.abs(rounded).toLocaleString('en-US') : Math.abs(rounded).toFixed(2)}`;
 };
 
-export function makeupOf(weights: Weights, board: readonly number[]): Makeup {
-  const makeup: Makeup = {strong: 0, topPair: 0, otherPairs: 0, draws: 0, air: 0};
+const nothing = (): Makeup => ({strong: 0, topPair: 0, otherPairs: 0, draws: 0, air: 0});
+/** what they can hold, and what of it `hole` beats as the cards lie (a tie is half beaten) */
+export function makeupOf(weights: Weights, board: readonly number[], hole: readonly number[]) {
+  const [makeup, beaten] = [nothing(), nothing()];
+  const yours = evaluate([...hole, ...board]);
   let total = 0;
   weights.forEach((weight, i) => {
     if (!weight || board.includes(HIGH[i]) || board.includes(LOW[i])) return;
@@ -64,9 +68,15 @@ export function makeupOf(weights: Weights, board: readonly number[]): Makeup {
               ? 'air'
               : 'otherPairs';
     makeup[group] += weight;
+    const his = evaluate([HIGH[i], LOW[i], ...board]);
+    beaten[group] += his < yours ? weight : his === yours ? weight / 2 : 0;
   });
-  if (total) for (const group of Object.keys(makeup) as (keyof Makeup)[]) makeup[group] /= total;
-  return makeup;
+  if (total)
+    for (const group of Object.keys(makeup) as (keyof Makeup)[]) {
+      makeup[group] /= total;
+      beaten[group] /= total;
+    }
+  return {makeup, beaten};
 }
 
 type Words = Pick<Advice, 'why' | 'pictures' | 'details' | 'steps'>;
@@ -74,7 +84,7 @@ type Words = Pick<Advice, 'why' | 'pictures' | 'details' | 'steps'>;
 export function explainPostflop(situation: Situation): Words {
   const {view, options, numbers, holding} = situation;
   const board = view.board.map(idOf);
-  const theirs = makeupOf(situation.theirs, board);
+  const {makeup: theirs, beaten} = makeupOf(situation.theirs, board, view.hole.map(idOf));
   const best = options[0];
   const facing = view.legal.callAmount > 0;
   const bets = best.action.type === 'raise';
@@ -122,7 +132,7 @@ export function explainPostflop(situation: Situation): Words {
 
   const win: (Picture & {kind: 'win'}) | null =
     numbers.equity === null ? null : {kind: 'win', equity: numbers.equity, needed: numbers.potOdds};
-  const hands: Picture = {kind: 'hands', makeup: theirs};
+  const hands: Picture = {kind: 'hands', makeup: theirs, beaten};
   const outs: Picture | null = holding.outs
     ? {kind: 'outs', cards: [...holding.outCards], ...chancesOf(holding.outs, view.board.length)}
     : null;
@@ -137,63 +147,54 @@ export function explainPostflop(situation: Situation): Words {
   };
   const pictures = (bets ? [betting, win, outs, hands] : [win, outs, betting, hands]).filter((p) => p !== null);
 
+  // what a player asks: what am I up against, can I improve, is the call worth it, is a bet worth it
+  const youBeat = Object.values(beaten).reduce((sum, share) => sum + share);
+  const beats = youBeat >= 0.65 ? 0 : youBeat >= 0.35 ? 1 : 2;
   const steps: HintStep[] = [
     {
-      question: 'How often do you win?',
-      choices: numbers.equity === null ? undefined : percentChoices(numbers.equity, view),
-      takeaway: {label: 'You win', value: percent(numbers.equity ?? 0)},
-      answer: [
-        `${capital(holding.name)}${holding.draws.length ? `, ${list(holding.draws).replace(/^an? /, '')}` : ''}.`,
-        ...(holding.flushCanLose ? ['{-A higher one beats it-}.'] : []),
-      ].join(' '),
+      question: facing ? 'What bets here do you beat?' : 'What do you beat now?',
+      choices: ordered(['Most', 'About half', 'Little'], beats, view, 1),
+      takeaway: {
+        label: 'You beat',
+        value: ['most of their hands', 'about half their hands', 'little they have'][beats],
+      },
+      answer: `${capital(holding.name)}: beats {+the green+}.`,
       cards: holding.cards,
-      // the price comes with the next question
-      picture: outs ?? (win ? {...win, needed: null} : undefined),
+      picture: hands,
     },
   ];
-  if (facing) {
+  if (outs)
+    steps.push({
+      question: 'How many outs?',
+      clue: `${capital(list(holding.draws))}.`,
+      choices: outsChoices(holding.outs, view),
+      takeaway: {label: 'Outs', value: String(holding.outs)},
+      answer: holding.flushCanLose ? '{-A higher flush beats yours-}.' : '',
+      cards: holding.cards,
+      picture: outs,
+    });
+  if (facing && win) {
     // short of the whole pot when you are all in for less than the bet
-    const winnable = view.legal.callAmount / numbers.potOdds! - view.legal.callAmount;
+    const pot = view.legal.callAmount / numbers.potOdds! - view.legal.callAmount;
+    steps.push(enoughToCall(view, win, pot));
+  }
+  if (bet && betting) {
+    // as the pick has it: worth it when balanced play bets this hand at least now and then
+    const often = options.reduce((sum, option) => sum + (option.action.type === 'raise' ? option.frequency : 0), 0);
+    const worth = !bets && often < 0.3 ? 2 : (bet.equityWhenCalled ?? 0) >= 0.5 ? 0 : 1;
     steps.push({
-      question: 'How often must you win?',
-      clue: {kind: 'price', call: view.legal.callAmount, pot: winnable},
-      choices: percentChoices(numbers.potOdds!, view),
-      takeaway: {label: 'To call, you need', value: percent(numbers.potOdds!)},
-      answer: '',
-      picture: win ?? undefined,
+      question: facing ? 'Is a raise worth it?' : 'Is a bet worth it?',
+      clue: `Say ${bet.option.allIn ? 'you go ' : ''}${sizeName(bet.option, situation)}.`,
+      choices: ordered(['For value', 'As a bluff', 'No'], worth, view, 2),
+      takeaway: {label: facing ? 'A raise' : 'A bet', value: ['is for value', 'is a bluff', 'gains nothing'][worth]},
+      answer:
+        worth === 0
+          ? '{+Worse hands call+}.'
+          : worth === 2 && (bet.equityWhenCalled ?? 0) >= 0.5 && best.action.type !== 'fold'
+            ? `Worse hands call, but ${facing ? 'just calling' : 'checking'} wins as much.`
+            : `As a bluff it needs ${percent(bet.foldsNeeded)} to fold.`,
+      picture: betting,
     });
-    steps.push({
-      question: 'What bets like that?',
-      choices: likeliestChoices(theirs),
-      takeaway: {label: 'Most often they have', value: GROUP_NAME[groupsBySize(theirs)[0]].toLowerCase()},
-      answer: '',
-      picture: hands,
-    });
-  } else {
-    const edgeSide = Math.abs(edge) < EDGE_EVEN ? 1 : edge > 0 ? 0 : 2;
-    steps.push({
-      question: 'Who does this board suit?',
-      // most boards suit the same side, so which end it stands at is drawn
-      choices:
-        drawnFrom(view, 0) < 0.5
-          ? {labels: ['You', 'Both', 'Them'], right: edgeSide}
-          : {labels: ['Them', 'Both', 'You'], right: 2 - edgeSide},
-      takeaway: {label: 'The board suits', value: ['your hands', 'you both', 'their hands'][edgeSide]},
-      answer: `${capital(situation.texture.name)}. ${
-        edgeSide === 1 ? '' : edgeSide === 0 ? '{+Bet more often+}.' : '{-Bet less often-}.'
-      }`.trim(),
-      picture: {kind: 'board', edge: Math.min(1, Math.max(-1, edge / EDGE_FULL)), even: EDGE_EVEN / EDGE_FULL},
-      cards: view.board,
-    });
-    if (bet && betting)
-      steps.push({
-        question: situation.opponents > 1 ? 'How often do they all fold?' : 'How often do they fold?',
-        clue: `If you ${bet.option.allIn ? 'go' : 'bet'} ${sizeName(bet.option, situation)}.`,
-        choices: percentChoices(bet.foldChance, view),
-        takeaway: {label: 'To a bet, they fold', value: percent(bet.foldChance)},
-        answer: '',
-        picture: betting,
-      });
   }
   return {why, pictures, details, steps};
 }
@@ -203,39 +204,29 @@ function drawnFrom(view: PlayerView, salt: number): number {
   const [first, second] = view.hole.map(idOf);
   return nextRandom(((salt * 6 + view.board.length) * 52 + first) * 52 + second)[0];
 }
-/** the right percent among two others well off it, smallest first. Its place among them is drawn, so the
-    same number does not always stand in the same place */
-export function percentChoices(share: number, view: PlayerView, prefix = ''): NonNullable<HintStep['choices']> {
-  const right = Math.min(99, Math.max(1, Math.round(share * 100)));
-  let place = Math.floor(drawnFrom(view, right) * 3);
-  // closer together where there is little room below or above, and moved only where there is none
-  const room = () => Math.min(place ? (right - 1) / place : 99, place < 2 ? (99 - right) / (2 - place) : 99);
-  while (room() < 4) place += right < 50 ? -1 : 1;
-  const apart = Math.min(right < 15 ? 6 : 12, Math.floor(room()));
-  return {labels: [0, 1, 2].map((i) => `${prefix}${right + (i - place) * apart}%`), right: place};
+/** answers on a scale, from either end: the right one is not always at the same */
+export const ordered = (labels: string[], right: number, view: PlayerView, salt: number) =>
+  drawnFrom(view, salt) < 0.5 ? {labels, right} : {labels: labels.toReversed(), right: labels.length - 1 - right};
+/** the number of outs among two others, fewest first. Its place among them is drawn */
+export function outsChoices(outs: number, view: PlayerView): NonNullable<HintStep['choices']> {
+  const place = Math.min(Math.floor(drawnFrom(view, 3) * 3), Math.floor((outs - 1) / 2));
+  const apart = Math.min(4, place ? Math.floor((outs - 1) / place) : 4);
+  return {labels: [0, 1, 2].map((i) => String(outs + (i - place) * apart)), right: place};
 }
-const GROUP_NAME: Record<keyof Makeup, string> = {
-  strong: 'Two pair+',
-  topPair: 'Top pair',
-  otherPairs: 'Small pair',
-  draws: 'A draw',
-  air: 'Nothing',
-};
-const groupsBySize = (makeup: Makeup) =>
-  (Object.keys(GROUP_NAME) as (keyof Makeup)[]).sort((a, b) => makeup[b] - makeup[a]);
-/** the biggest group and the next two, strongest first; one nearly as big would be as good an answer, so it is left out */
-function likeliestChoices(makeup: Makeup): HintStep['choices'] {
-  const [biggest, ...others] = groupsBySize(makeup);
-  const kept = [biggest, ...others.filter((group) => makeup[group] < makeup[biggest] - 0.05).slice(0, 2)];
-  const shown = (Object.keys(GROUP_NAME) as (keyof Makeup)[]).filter((group) => kept.includes(group));
-  return shown.length < 2
-    ? undefined
-    : {labels: shown.map((group) => GROUP_NAME[group]), right: shown.indexOf(biggest)};
+/** how clearly your chance to win pays for a call */
+export function enoughToCall(view: PlayerView, win: Picture & {kind: 'win'}, pot: number): HintStep {
+  const spare = win.equity - win.needed!;
+  const enough = spare >= 0.08 ? 0 : spare >= -0.03 ? 1 : 2;
+  return {
+    question: 'Do you win often enough?',
+    clue: {kind: 'price', call: view.legal.callAmount, pot},
+    choices: ordered(['Easily', 'Just about', 'No'], enough, view, 4),
+    takeaway: {label: 'To call', value: `win ${percent(win.equity)}, need ${percent(win.needed!)}`},
+    answer: '',
+    picture: win,
+  };
 }
 
-/** how much stronger your possible hands are on average (0..1) before the board suits one side, and all the way */
-const EDGE_EVEN = 0.025;
-const EDGE_FULL = 0.125;
 /** from this many pots left to play for, one pair is a small hand for the money */
 const DEEP_POTS = 6;
 

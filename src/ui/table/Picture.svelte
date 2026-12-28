@@ -1,5 +1,5 @@
 <!-- One of the coach's pictures (advice.ts), printed on its card stock: your chance to win against the price, what a bet
-     leads to, the price of a call, whose hands the board suits, what they can hold, the cards that help you, or the chart
+     leads to, the price of a call, what they can hold, the cards that help you, or the chart
      of starting hands. Bottle ink is always yours. -->
 <script lang="ts">
   import type {Makeup, Picture} from '../../model/advice.ts';
@@ -17,11 +17,17 @@
     ['air', 'Nothing much'],
   ];
   /** strongest first; where there is no room for all, the biggest ones and the rest together */
-  const groupsOf = (makeup: Makeup) => {
+  const groupsOf = ({makeup, beaten}: {makeup: Makeup; beaten: Makeup}) => {
     const kept =
       most >= GROUPS.length ? GROUPS : GROUPS.toSorted(([a], [b]) => makeup[b] - makeup[a]).slice(0, most - 1);
-    const rows = GROUPS.filter((group) => kept.includes(group)).map(([group, name]) => ({name, share: makeup[group]}));
-    if (kept !== GROUPS) rows.push({name: 'Anything else', share: 1 - rows.reduce((sum, row) => sum + row.share, 0)});
+    const rows = GROUPS.filter((group) => kept.includes(group)).map(([group, name]) => ({
+      name,
+      share: makeup[group],
+      beaten: beaten[group],
+    }));
+    const rest = GROUPS.filter((group) => !kept.includes(group)).map(([group]) => group);
+    const sum = (of: Makeup) => rest.reduce((total, group) => total + of[group], 0);
+    if (rest.length) rows.push({name: 'Anything else', share: sum(makeup), beaten: sum(beaten)});
     return rows;
   };
   /** whole percents that add up to 100, as printed */
@@ -70,20 +76,17 @@
     <div class="key">
       <span class="part"><i class="swatch pot" aria-hidden="true"></i>To win <b>{dollars(picture.pot)}</b></span>
       <span class="part"><i class="swatch yours" aria-hidden="true"></i>Your call <b>{dollars(picture.call)}</b></span>
+      <span class="part">Need <b>{percent(picture.call / (picture.call + picture.pot))}</b></span>
     </div>
-  {:else if picture.kind === 'board'}
-    <div class="rail board" aria-hidden="true">
-      <span class="even" style:left="{50 - 50 * picture.even}%" style:width="{100 * picture.even}%"></span>
-      <span class="tick" style:left="{50 + 50 * picture.edge}%"></span>
-    </div>
-    <div class="key"><span>Suits them</span><span>Both</span><span>Suits you</span></div>
   {:else if picture.kind === 'hands'}
     <ul class="hands">
-      {#each groupsOf(picture.makeup) as { name, share } (name)}
+      {#each groupsOf(picture) as { name, share, beaten } (name)}
         <li>
           <span>{name}</span>
           <span class="rail thin" aria-hidden="true">
-            <span class="fill theirs" style:width="{share * 100}%"></span>
+            <span class="fill theirs" style:width="{share * 100}%">
+              <span class="fill" style:width="{share ? (beaten / share) * 100 : 0}%"></span>
+            </span>
           </span>
           <b>{percent(share)}</b>
         </li>
@@ -222,25 +225,6 @@
   }
   .yours {
     background: var(--bottle);
-  }
-  /* theirs at the left, yours at the right, and the middle that suits both */
-  .rail.board {
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--ink-black) 62%, var(--card-stock)) 50%,
-      var(--bottle) 50%
-    );
-  }
-  .even {
-    position: absolute;
-    inset-block: 0;
-    background: color-mix(in srgb, var(--ink-black) 18%, var(--card-stock));
-  }
-  .board .tick {
-    top: -5px;
-    bottom: -5px;
-    width: 5px;
-    margin-left: -2.5px;
   }
   .hands {
     list-style: none;
