@@ -13,7 +13,7 @@
     raise: number[];
     stay: number[];
     /** your hand's cell, ringed */
-    hand: number | null;
+    hand: number;
     whose: 'you' | 'raiser';
     /** every hand named in its cell: only where the grid is wide */
     labels?: boolean;
@@ -45,15 +45,13 @@
   );
   const described = $derived(
     whose === 'raiser'
-      ? `The hands they can have: ${shareOf(raise)} of all hands`
+      ? `The hands they can have: ${shareOf(raise)} of all hands. Yours: ${nameOf(hand)}`
       : `From here balanced play raises ${shareOf(raise)} of all hands and calls or checks ${shareOf(stay)}` +
-          (hand === null
-            ? ''
-            : `. ${nameOf(hand)}: raise ${percent(raise[hand])}, call or check ${percent(stay[hand])}`),
+          `. ${nameOf(hand)}: raise ${percent(raise[hand])}, call or check ${percent(stay[hand])}`,
   );
 </script>
 
-<svg class={['grid', {theirs: whose === 'raiser'}]} viewBox="-3 -3 266 266" role="img" aria-label={described}>
+<svg class={['grid', {theirs: whose === 'raiser'}]} viewBox="-8 -8 276 276" role="img" aria-label={described}>
   {#each cells as { x, y, raised, stays, name }, k (k)}
     <rect class="cell" {x} {y} width="18" height="18" />
     {#if stays}<rect class="stays" {x} y={y + 18 * (1 - raised - stays)} width="18" height={18 * stays} />{/if}
@@ -62,9 +60,16 @@
       <text x={x + 9} y={y + 12} class={{onDark: raised > 0.9, halo: raised && raised <= 0.9}}>{name}</text>
     {/if}
   {/each}
-  {#if hand !== null}
-    <rect class="yours" x={cells[hand].x - 1.5} y={cells[hand].y - 1.5} width="21" height="21" rx="2" />
-  {/if}
+  {#each ['cutout', 'yours'] as ring (ring)}
+    <rect
+      class={[ring, {small: !labels}]}
+      x={cells[hand].x - 1.5}
+      y={cells[hand].y - 1.5}
+      width="21"
+      height="21"
+      rx="2"
+    />
+  {/each}
 </svg>
 
 <style>
@@ -86,10 +91,19 @@
   .stays {
     fill: color-mix(in srgb, var(--bottle) 45%, var(--card-stock));
   }
+  .cutout,
   .yours {
     fill: none;
     stroke: var(--brick);
     stroke-width: 4;
+  }
+  /* the small grid on the coach's card: heavier, and cut out of the dark cells around it */
+  .yours.small {
+    stroke-width: 7;
+  }
+  .cutout.small {
+    stroke: var(--card-stock);
+    stroke-width: 13;
   }
   text {
     font: 600 9.5px var(--font-ui);
