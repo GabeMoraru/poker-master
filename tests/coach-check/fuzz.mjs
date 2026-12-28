@@ -85,8 +85,8 @@ function playHand(seed) {
           if (a.best.to < min || a.best.to > max || !Number.isInteger(a.best.to))
             report('illegal size', JSON.stringify(a.best));
           const share = (a.best.to - state.toMatch) / (pot + legal.callAmount);
-          // moving all in for up to 20 big blinds is a normal opening
-          if (share > 3 && !(a.best.to === max && max <= 40))
+          // moving all in is normal for up to 20 big blinds, or 40 over a raise
+          if (share > 3 && !(a.best.to === max && max <= (state.raises ? 80 : 40)))
             report('a raise of more than three pots', `${JSON.stringify(a.best)} into $${pot}`);
         }
         const bestValue = Math.max(...a.options.map((o) => o.expectedValue));

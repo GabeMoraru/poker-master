@@ -20,7 +20,8 @@ In a Playwright test wait with `settle(p)` or for a state, never a fixed time: o
   - `view.ts`: what one seat may know. Bots and coach take a `PlayerView` only: fairness is a product promise.
   - `weigh.ts` (`weigh`): what each option is worth after the flop, for coach and opponents alike, from `ranges.ts` (who
     holds what), `solver.ts` (CFR for this street) and `realize.ts` (what equity earns later; from
-    `tools/calibrate-realization.mjs`). Before the flop both use `preflop.ts`.
+    `tools/calibrate-realization.mjs`). Before the flop both use `preflop.ts`; with 12 big blinds or
+    fewer it solves all in or fold on the spot (`preflop/short.ts`).
   - `coach.ts` (`advise`): turns that into advice, with `explain.ts` (words) and `reads.ts` (habits). `advice.ts` is the
     contract with the UI. Deterministic per view.
   - `bots.ts` (`botAction`): a character (caller, tight, wild, loose, balanced). Before the flop it plays by its cards, like

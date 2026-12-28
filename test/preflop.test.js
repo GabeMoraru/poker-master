@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {advisePreflop, handIndex, preflopRange} from '../src/preflop/index.ts';
-import {combos, strategyFor} from '../src/preflop/strategy.ts';
+import {combos} from '../src/preflop/equity.ts';
+import {strategyFor} from '../src/preflop/strategy.ts';
 
 const RANKS = 'AKQJT98765432';
 const HAND = Array.from({length: 169}, (_, k) => {
@@ -66,6 +67,26 @@ test('aces and kings never fold, and aces raise unless trapping a re-raise', () 
     const hero = actions.length;
     for (const hand of ['AA', 'KK']) assert.notEqual(best(spot(6, hero, hand, actions)).type, 'fold');
     if (actions.length < 2 && actions[0]?.to !== 100) assert.equal(best(spot(6, hero, 'AA', actions)).type, 'raise');
+  }
+});
+
+test('short stacks go all in or fold, as widely as the known heads-up balance and tighter from earlier seats', () => {
+  const short = (n, blinds) => Array(n).fill(blinds);
+  // two players with 10 big blinds each: about 58% goes all in and 37% calls
+  const goes = share(strategyFor(2, 0, short(2, 10), []).raise);
+  const calls = share(strategyFor(2, 1, short(2, 10), [{seat: 0, type: 'raise', to: 10}]).passive);
+  assert.ok(Math.abs(goes - 0.58) < 0.02 && Math.abs(calls - 0.37) < 0.02, `${goes} and ${calls}`);
+  const widths = Array.from({length: 8}, (_, seat) => share(strategyFor(9, seat, short(9, 8), folds(seat)).raise));
+  for (let i = 1; i < 8; i++) assert.ok(widths[i] > widths[i - 1] - 0.005, `seat ${i}: ${widths}`);
+  for (const [seat, hand, type] of [
+    [0, 'K9o', 'fold'],
+    [3, 'K9s', 'raise'],
+    [4, 'Q8s', 'raise'],
+    [4, '72o', 'fold'],
+  ]) {
+    const move = best({players: 6, hero: seat, hand, stacks: short(6, 8), actions: folds(seat)});
+    assert.equal(move.type, type, `${hand} from seat ${seat}`);
+    assert.equal(move.allIn, type === 'raise');
   }
 });
 

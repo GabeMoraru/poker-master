@@ -1,7 +1,8 @@
 /* Plain-English reasons for a preflop play: one short sentence each, for someone who knows the rules. */
 import type {PreflopOption} from './index.ts';
 import type {Situation} from './spot.ts';
-import type {Source} from './strategy.ts';
+import {ALL_IN_OR_FOLD} from './short.ts';
+import {SHORT, type Source} from './strategy.ts';
 
 interface Facts {
   s: Situation;
@@ -106,9 +107,6 @@ function flaw(hand: number, tight: boolean): string {
   return 'The hand makes too few strong pairs, straights or flushes';
 }
 
-/** big blinds below which play for 100 of them is only a rough guide, and the coach's card says so */
-const SHORT = 40;
-
 export function explain({s, hand, options, best, equity, rivals, lead, width, stack, source}: Facts): {
   label: string;
   reason: string;
@@ -181,7 +179,10 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
     reason = `You win about ${percent(equity ?? 0)} of the time but need ${percent(needed)} to call an all-in.`;
   else if (setPrice) reason = `A set comes one time in eight: ${setPrice}.`;
   else reason = `${flaw(hand, tight)}${tight ? `, and ${who} has a strong range` : ''}.`;
-  if (stack < SHORT && !s.jam) reason += ' {-A rough guide-}: the stacks are short.';
+  const solvedShort = stack <= ALL_IN_OR_FOLD && rank === 0 && !s.limpers.length;
+  if (solvedShort)
+    reason = `With so few chips it is all in or fold, and this hand is ${pick.type === 'raise' ? 'strong enough' : 'too weak'}.`;
+  else if (stack < SHORT && !s.jam) reason += ' {-A rough guide-}: the stacks are short.';
 
   const details: string[] = [];
   const second = options.filter((option) => option !== pick).sort((a, b) => b.freq - a.freq)[0];
@@ -195,7 +196,9 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
     details.push(`${asset(hand)}.`);
   if (setPrice && pick.type === 'call') details.push(`A set comes one time in eight: ${setPrice}.`);
   if (pick.type === 'raise') {
-    if (pick.allIn && rank > 0)
+    if (pick.allIn && rank === 0)
+      details.push('After a smaller raise, folding would give up too much of your stack, so move all-in.');
+    else if (pick.allIn)
       details.push(`A smaller raise would commit too much of your stack to fold later, so move all-in.`);
     else if (rank === 0 && !s.limpers.length)
       details.push(`${size(pick.to)} big blinds is a normal opening raise: enough to thin the field.`);
@@ -225,7 +228,11 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
     details.push('You act first after the flop, which makes middling hands harder to win with.');
   if (rank === 0 && !s.limpers.length && pick.type === 'raise' && options.some((option) => option.type === 'call'))
     details.push('Raise rather than limp: a limp cannot win the blinds at once.');
-  if (stack < 85 || stack > 115)
+  if (solvedShort)
+    details.push(`Solved for these stacks, with ${behind === 1 ? 'one player' : `${behind} players`} still to act.`);
+  else if (stack <= ALL_IN_OR_FOLD)
+    details.push('Estimated for these short stacks, from the hands they likely play this way.');
+  else if (stack < 85 || stack > 115)
     details.push('This play is worked out for 100 big blinds, so treat it as a guide at your stack.');
   else if (s.callers.length > 1) details.push('With this many players in the pot, the numbers are estimates.');
   else if (source === 'estimated')

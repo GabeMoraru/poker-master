@@ -23,9 +23,12 @@ function watch() {
     note(this);
     // Svelte makes an element inert as it plays its exit; an exit made by hand holds its last frame until it is removed
     if (this.inert || options?.fill === 'forwards') leaving.add(this);
-    return animate.call(this, frames, options);
+    const animation = animate.call(this, frames, options);
+    animation.addEventListener('finish', () => note(this));
+    return animation;
   };
-  for (const event of ['transitionrun', 'animationstart'])
+  // the end too: on a slow machine a short one can run its course between two frames
+  for (const event of ['transitionrun', 'transitionend', 'animationstart', 'animationend'])
     document.addEventListener(event, ({target}) => note(target), true);
 
   const isAnimated = (chain, since) => chain.some((element) => animated.get(element) >= since);
