@@ -208,7 +208,7 @@
             <span><i>{@render glyph(PATH.copy)}</i>Copy</span>
             <span><i>{@render glyph(PATH.bookmark)}</i>Bookmarks</span>
             <span><i>{@render glyph(PATH.glasses)}</i>Reading List</span>
-            <span>
+            <span {@attach pulse(step >= 3)}>
               <i class={['more', pressedStep === 2 && 'hit']} data-target="2">{@render glyph(PATH.more)}</i>
               {step >= 3 ? 'View Less' : 'View More'}
             </span>
@@ -253,7 +253,7 @@
           style:translate="{touch.x}px {touch.y}px"
           bind:this={touchElement}
         >
-          {#key step}<b></b>{/key}
+          <b></b>
         </i>
       </div>
     </div>
@@ -687,9 +687,11 @@
     }
   }
   /* the tapped element lights up as the dot presses it */
+  .screen [data-target] {
+    transition: background-color 0.12s;
+  }
   .screen .hit {
     background: #ffffff33;
-    transition: background-color 0.12s;
   }
   .screen .more.hit {
     background: #5d5c69;

@@ -1,5 +1,5 @@
 /* Interaction motion as Svelte actions and transitions. Every one moves nothing with reduced motion (a short fade at most). */
-import {animate, DUR, EASE, REDUCED_FADE_MS, reducedMotion, screenChangeMs} from '../lib/motion.ts';
+import {animate, arrive, DUR, EASE, REDUCED_FADE_MS, reducedMotion, screenChangeMs} from '../lib/motion.ts';
 import {backOut, cubicIn, cubicOut} from 'svelte/easing';
 import {fade, fly, scale, type TransitionConfig} from 'svelte/transition';
 
@@ -7,7 +7,7 @@ const lastPulsed = new WeakMap<Element, unknown>();
 /** Attachment: ticks the element in when `value` changes (a score, a trick count), not when it first shows. */
 export const pulse = (value: unknown) => (element: HTMLElement) => {
   if (lastPulsed.has(element) && lastPulsed.get(element) !== value)
-    animate(
+    arrive(
       element,
       [
         {opacity: 0.4, transform: 'scale(.82)'},
@@ -50,15 +50,19 @@ export const rise = (
       ? fade(node, {duration: REDUCED_FADE_MS})
       : fly(node, {y, duration, delay, easing: cubicOut});
 /**
- * Svelte transition: new writing on the coach's board fades up, opacity only (a left-to-right clip-path wipe
- * repainted the board every frame in WebKit).
+ * Svelte transition: new writing fades up in place, opacity only (a left-to-right clip-path wipe repainted the coach's
+ * board every frame in WebKit), once what it replaces is mostly gone (fadeOut), so the two are never read through
+ * each other.
  */
-export const chalkIn = (node: Element, {delay = 0} = {}): TransitionConfig =>
+export const chalkIn = (node: Element, {delay = DUR.fast * 0.7} = {}): TransitionConfig =>
   screenChangeMs()
     ? STILL
     : reducedMotion.matches
       ? fade(node, {duration: REDUCED_FADE_MS})
-      : {delay, duration: 360, easing: cubicOut, css: (t) => `opacity: ${0.3 + t * 0.7}`};
+      : fade(node, {delay, duration: 300, easing: cubicOut});
+/** Svelte transition, the exit chalkIn pairs with: what is replaced is gone before the new is fully there. */
+export const fadeOut = (node: Element): TransitionConfig =>
+  screenChangeMs() ? STILL : fade(node, {duration: DUR.fast});
 /** Svelte transition: a rubber stamp coming down hard on cardboard. */
 export const stamp = (node: Element): TransitionConfig =>
   screenChangeMs()

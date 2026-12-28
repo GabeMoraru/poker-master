@@ -54,6 +54,13 @@ const PLATE_REACH_DOWN_PX = 28;
 const TOP_PLATE_REACH_DOWN_PX = 36;
 /** how far a side plate's bet reaches in past the plate */
 const BET_REACH_PX = 16;
+/** the coach's card fills this room whatever it says, so nothing on the table moves as it talks: as much as its longest
+    advice needs, and on a short screen as much as one thing at a time needs */
+const COACH_PX = 255;
+const COACH_COMPACT_PX = 154;
+const SHORT_SCREEN_PX = 480;
+/** the table keeps this much, the gap under it included */
+const LEAST_TABLE_PX = 308;
 const EDGE_PX = 6;
 const POT_HEIGHT_PX = 24;
 const POT_GAP_PX = 5;
@@ -75,7 +82,11 @@ export function tableGeometry(
 ): TableGeometry {
   const top = safeTop + HEADER_PX;
   const barTop = height - Math.max(safeBottom, 10) - BAR_PX;
-  const coachRoom = coachShown ? clamp(142, (barTop - top) * 0.42, 260) : 0;
+  const coachRoom = !coachShown
+    ? 0
+    : barTop - top < SHORT_SCREEN_PX
+      ? COACH_COMPACT_PX
+      : Math.min(COACH_PX, barTop - top - LEAST_TABLE_PX);
   const tableBottom = barTop - coachRoom - 8;
   const tableHeight = tableBottom - top;
   const small = tableHeight < 300;

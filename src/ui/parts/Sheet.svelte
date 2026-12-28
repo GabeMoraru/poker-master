@@ -3,7 +3,7 @@
 <script lang="ts">
   import type {Snippet} from 'svelte';
   import {arrive, EASE, reducedMotion, REDUCED_FADE_MS} from '../../lib/motion.ts';
-  import {slideOnResize} from '../motion.ts';
+  import {chalkIn, fadeOut, slideOnResize} from '../motion.ts';
 
   let {title, onclose, children}: {title: string; onclose: () => void; children: Snippet} = $props();
 
@@ -127,14 +127,19 @@
   id="sheet"
 >
   <header class="head" {@attach dragByHeader}>
-    <h2>{title}</h2>
+    <!-- one sheet can lead to another: the title and what is under it change in place -->
+    <div class="bodies">
+      {#key title}<h2 in:chalkIn out:fadeOut>{title}</h2>{/key}
+    </div>
     <button class="token" id="closeSheet" aria-label="Close" onclick={close}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
       </svg>
     </button>
   </header>
-  <div class="body" {@attach pullDownAtTop}>{@render children()}</div>
+  <div class="bodies">
+    {#key title}<div class="body" in:chalkIn out:fadeOut {@attach pullDownAtTop}>{@render children()}</div>{/key}
+  </div>
 </div>
 
 <style>
@@ -159,6 +164,23 @@
     box-shadow:
       inset 0 1px 0 rgb(255 220 180 / 0.18),
       0 -14px 40px rgb(0 0 0 / 0.6);
+  }
+  /* more of the same wood below the screen's edge, for a sheet sliding down to a shorter content */
+  .sheet::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 100%;
+    background: var(--walnut-1);
+  }
+  .bodies {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0;
+  }
+  .bodies > * {
+    grid-area: 1 / 1;
+    min-height: 0;
   }
   .head {
     display: flex;

@@ -53,6 +53,8 @@
     table.tabShown || (settings.learning !== 'off' && !(table.viewingHands && game.players > 6)),
   );
   const geometry = $derived(tableGeometry(width, height, safe.top, safe.bottom, roomBelow, game.players));
+  /** the coach's room, also while its card leaves and the table already takes it */
+  const coachRoom = $derived(tableGeometry(width, height, safe.top, safe.bottom, true, game.players));
   const pot = $derived(potSize(game));
   /** your winnings this game: a hand counts once its pot is paid */
   const yourWinnings = $derived(game.net[HUMAN] - (table.pot === 'paid' ? 0 : (game.result?.net[HUMAN] ?? 0)));
@@ -61,7 +63,7 @@
   const limpers = $derived(game.log.filter((action) => action.street === 'preflop' && action.type === 'call').length);
   /** the cards the coach's hint is about */
   let highlight = $state<Card[]>([]);
-  const compact = $derived(geometry.coachBottom - geometry.coachTop < 200);
+  const compact = $derived(coachRoom.coachBottom - coachRoom.coachTop < 200);
 </script>
 
 <div
@@ -92,8 +94,8 @@
 
   <div
     class="coachSlot"
-    style:top="{geometry.coachTop}px"
-    style:height="{Math.max(0, geometry.coachBottom - geometry.coachTop)}px"
+    style:top="{coachRoom.coachTop}px"
+    style:height="{coachRoom.coachBottom - coachRoom.coachTop}px"
   >
     <Coach
       {advice}
@@ -162,7 +164,8 @@
       0 18px 30px 6px rgb(0 0 0 / 0.6);
     transition:
       top var(--dur-slow) var(--ease-out),
-      height var(--dur-slow) var(--ease-out);
+      height var(--dur-slow) var(--ease-out),
+      border-radius var(--dur-slow) var(--ease-out);
   }
   .coachSlot {
     position: absolute;

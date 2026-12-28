@@ -62,5 +62,6 @@
   }
   .holeCard {
     width: var(--card-width);
+    transition: width var(--dur-slow) var(--ease-out);
   }
 </style>

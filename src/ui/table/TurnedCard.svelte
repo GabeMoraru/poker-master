@@ -2,7 +2,7 @@
 <script lang="ts">
   import {shortName, type Card} from '../../model/cards.ts';
   import {play} from '../../app/sound.ts';
-  import {animate, EASE} from '../../lib/motion.ts';
+  import {arrive, EASE} from '../../lib/motion.ts';
   import CardBack from './CardBack.svelte';
   import CardFace from './CardFace.svelte';
 
@@ -25,7 +25,7 @@
   $effect(() => {
     if (card && card !== shown && !(still && shown === undefined)) {
       play('flip', {delay: delay + 120});
-      animate(
+      arrive(
         element,
         [
           {transform: 'translateY(0) rotateY(180deg) scale(1)'},
@@ -34,6 +34,8 @@
         ],
         {duration: 460, delay, easing: EASE.out, fill: 'backwards'},
       );
+    } else if (!card && shown) {
+      arrive(element, [{transform: 'rotateY(90deg)'}, {transform: 'none'}], {duration: 230});
     }
     shown = card;
   });

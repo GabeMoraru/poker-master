@@ -41,16 +41,16 @@ npm run assets                        # regenerate icons and launch screens (pub
 
 `CHROMIUM=/path/to/chromium` makes the tests and `assets` use a browser already on the machine.
 
-| Path                  | What                                                                                                 |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `src/model/`          | pure rules engine, per-seat views, the solver, the coach, its explanations and the bots              |
-| `src/preflop/`        | the solved preflop strategy and how to look a hand up in it                                          |
-| `src/app/`            | the game in progress and its pacing, the worker the coach runs in, settings, record                  |
-| `src/ui/`, `src/lib/` | screens, the table, sheets; motion primitives and device storage                                     |
-| `public/`             | manifest, icons, launch screens, service worker                                                      |
-| `test/`               | `*.test.js` (Node); `mobile`, `hands`, `motion`, `sound`, `sheets`, `install`, `update` (Playwright) |
-| `tests/coach-check/`  | independent checks of the coach's advice                                                             |
-| `tools/`              | the preflop solver, bot-against-bot simulation, calibration                                          |
+| Path                  | What                                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/model/`          | pure rules engine, per-seat views, the solver, the coach, its explanations and the bots                          |
+| `src/preflop/`        | the solved preflop strategy and how to look a hand up in it                                                      |
+| `src/app/`            | the game in progress and its pacing, the worker the coach runs in, settings, record                              |
+| `src/ui/`, `src/lib/` | screens, the table, sheets; motion primitives and device storage                                                 |
+| `public/`             | manifest, icons, launch screens, service worker                                                                  |
+| `test/`               | `*.test.js` (Node); `mobile`, `hands`, `motion`, `animated`, `sound`, `sheets`, `install`, `update` (Playwright) |
+| `tests/coach-check/`  | independent checks of the coach's advice                                                                         |
+| `tools/`              | the preflop solver, bot-against-bot simulation, calibration                                                      |
 
 Changes land through pull requests (`ci.yml`). A merge to `main` publishes to GitHub Pages (`deploy.yml`; Settings ›
 Pages › Source must be "GitHub Actions").

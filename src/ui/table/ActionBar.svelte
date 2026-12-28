@@ -77,7 +77,8 @@
   const isPick = (type: Action['type']) => recommended?.type === type;
 </script>
 
-{#if legal}
+<!-- a list of one: each decision has a bar of its own, so up again at once (a new game) one leaves as the next comes -->
+{#each legal ? [legal] : [] as decision (decision)}
   <div class="bar" in:rise={{y: 10}} out:rise={{y: 10, duration: 150}}>
     {#if raise}
       <div class="sizes" style:height="{SIZE_ROW_PX}px" role="group" aria-label="Bet size">
@@ -101,12 +102,12 @@
       </div>
     {/if}
     <div class="moves" style:height="{MOVE_ROW_PX}px">
-      {#if !legal.canCheck}
+      {#if !decision.canCheck}
         <button class={['coasterButton move', {pick: isPick('fold')}]} id="fold" onclick={() => onact({type: 'fold'})}>
           Fold
         </button>
       {/if}
-      {#if legal.canCheck}
+      {#if decision.canCheck}
         <button
           class={['coasterButton move', {pick: isPick('check')}]}
           id="check"
@@ -116,7 +117,7 @@
         </button>
       {:else}
         <button class={['coasterButton move', {pick: isPick('call')}]} id="call" onclick={() => onact({type: 'call'})}>
-          Call {money(legal.callAmount)}
+          Call {money(decision.callAmount)}
         </button>
       {/if}
       {#if raise}
@@ -133,11 +134,12 @@
       {/if}
     </div>
   </div>
-{:else if onskip}
+{/each}
+{#if !legal && onskip}
   <div class="skip" in:popIn out:popOut>
     <button class="coasterButton" id="skip" onclick={onskip}>Skip to the end</button>
   </div>
-{:else if oncontinue}
+{:else if !legal && oncontinue}
   <div class="skip" in:popIn out:popOut>
     <button class="coasterButton primary" id="continue" onclick={oncontinue}>Continue</button>
   </div>
@@ -168,7 +170,8 @@
     transition:
       scale var(--dur-fast) var(--ease-out),
       background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+      color var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out);
   }
   .size {
     flex: 1;
@@ -212,9 +215,15 @@
     flex: 1.35;
   }
   /* the coach's move, ringed like the sign that names it */
-  .move.pick {
-    outline: 3px solid var(--neon-mustard);
+  .move:not(:focus-visible) {
+    outline: 3px solid transparent;
     outline-offset: 1px;
+    transition:
+      scale var(--dur-fast) var(--ease-out),
+      outline-color var(--dur-base) var(--ease-out);
+  }
+  .move.pick:not(:focus-visible) {
+    outline-color: var(--neon-mustard);
   }
   .skip {
     position: absolute;

@@ -76,6 +76,12 @@ function layoutProblems() {
   const [coach, hole, header] = [box('.coach'), box('#hole'), box('.header')];
   if (coach && hole && coach.top < hole.bottom - 2)
     out.push(`the coach covers your cards by ${hole.bottom - coach.top}`);
+  // the card fills the room between your cards and your moves, whatever it says
+  const above = coach && hole && coach.top - hole.bottom;
+  if (above > 20) out.push(`a gap of ${Math.round(above)} px over the coach`);
+  const bar = box('.barSlot');
+  if (coach && Math.abs(bar.top - coach.bottom - 8) > 1)
+    out.push(`${bar.top - coach.bottom} px between the coach and your moves`);
   if (coach && header && coach.top < header.bottom) out.push('the coach runs under the header');
   return out;
 }

@@ -4,7 +4,7 @@
   import {coach} from './app/coach.svelte.ts';
   import {leaveTable, openTable, startNewGame} from './app/table.svelte.ts';
   import {HUMAN, table} from './app/tableState.svelte.ts';
-  import {closeSheet, openSheet, ui} from './app/ui.svelte.ts';
+  import {closeSheet, openSheet, ui, type SheetName} from './app/ui.svelte.ts';
   import {viewTransition} from './lib/motion.ts';
   import Sheet from './ui/parts/Sheet.svelte';
   import Home from './ui/screens/Home.svelte';
@@ -17,6 +17,16 @@
   import SvgDefs from './ui/table/SvgDefs.svelte';
 
   let sheet: Sheet | undefined = $state();
+
+  const TITLE: Record<SheetName, string> = {
+    menu: 'Menu',
+    notes: "Coach's notes",
+    breakdown: 'The breakdown',
+    howTo: 'How to play',
+    addToHomeScreen: 'Add to Home Screen',
+  };
+  /** one sheet for all of them, so going from one to the next changes it in place */
+  const title = $derived(ui.sheet && (ui.sheet !== 'breakdown' || coach.advice) ? TITLE[ui.sheet] : null);
 
   const toTable = (go: () => void) => viewTransition('push', go);
   function goHome() {
@@ -40,36 +50,32 @@
   />
 {/if}
 
-{#if ui.sheet === 'menu'}
-  <Sheet title="Menu" onclose={closeSheet} bind:this={sheet}>
-    <MenuSheet
-      onnewgame={() => {
-        startNewGame();
-        sheet?.close();
-      }}
-      onnotes={() => (ui.sheet = 'notes')}
-      onhowto={() => (ui.sheet = 'howTo')}
-      onaddtohomescreen={() => (ui.sheet = 'addToHomeScreen')}
-      onhome={goHome}
-    />
-  </Sheet>
-{:else if ui.sheet === 'notes'}
-  <Sheet title="Coach's notes" onclose={closeSheet} bind:this={sheet}><NotesSheet /></Sheet>
-{:else if ui.sheet === 'breakdown' && coach.advice && table.game}
-  {const you = $derived(table.game.seats[HUMAN])}
-  <Sheet title="The breakdown" onclose={closeSheet} bind:this={sheet}>
-    <BreakdownSheet
-      advice={coach.advice}
-      spot={{facingBet: table.game.toMatch > 0, most: you.stack + you.bet}}
-      pot={potSize(table.game)}
-    />
-  </Sheet>
-{:else if ui.sheet === 'howTo'}
-  <Sheet title="How to play" onclose={closeSheet} bind:this={sheet}>
-    <HowToSheet onaddtohomescreen={() => (ui.sheet = 'addToHomeScreen')} />
-  </Sheet>
-{:else if ui.sheet === 'addToHomeScreen'}
-  <Sheet title="Add to Home Screen" onclose={closeSheet} bind:this={sheet}>
-    <HomeScreenGuideSheet ondone={() => sheet?.close()} />
+{#if ui.sheet && title}
+  <Sheet {title} onclose={closeSheet} bind:this={sheet}>
+    {#if ui.sheet === 'menu'}
+      <MenuSheet
+        onnewgame={() => {
+          startNewGame();
+          sheet?.close();
+        }}
+        onnotes={() => openSheet('notes')}
+        onhowto={() => openSheet('howTo')}
+        onaddtohomescreen={() => openSheet('addToHomeScreen')}
+        onhome={goHome}
+      />
+    {:else if ui.sheet === 'notes'}
+      <NotesSheet />
+    {:else if ui.sheet === 'breakdown' && coach.advice && table.game}
+      {const you = $derived(table.game.seats[HUMAN])}
+      <BreakdownSheet
+        advice={coach.advice}
+        spot={{facingBet: table.game.toMatch > 0, most: you.stack + you.bet}}
+        pot={potSize(table.game)}
+      />
+    {:else if ui.sheet === 'howTo'}
+      <HowToSheet onaddtohomescreen={() => openSheet('addToHomeScreen')} />
+    {:else if ui.sheet === 'addToHomeScreen'}
+      <HomeScreenGuideSheet ondone={() => sheet?.close()} />
+    {/if}
   </Sheet>
 {/if}

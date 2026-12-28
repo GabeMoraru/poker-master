@@ -4,6 +4,7 @@
   import {HUMAN, table} from '../../app/tableState.svelte.ts';
   import type {GameState} from '../../model/game.ts';
   import {muckedSeats, showdownOrder} from '../../model/showdown.ts';
+  import {screenChangeMs} from '../../lib/motion.ts';
   import {dealDelay, dealtFrom, mucked, tossed} from './flights.ts';
   import type {TableGeometry} from './layout.ts';
   import TurnedCard from './TurnedCard.svelte';
@@ -26,6 +27,8 @@
   const allShown = $derived(showHands && !!game.result && table.pot === 'paid');
   const beaten = $derived(muckedSeats(game, table.handsTurned).includes(seat));
   const gone = $derived(state.folded || beaten);
+  /** back at a hand in progress its cards lie in place; folded ones still come back out of the muck */
+  const still = $derived(gone ? screenChangeMs() > 0 : !table.dealtHere);
   const shown = $derived(
     allShown ||
       showdownOrder(game)
@@ -45,10 +48,10 @@
         in:dealtFrom|global={{
           from: gone ? geometry.muck : geometry.pot,
           delay: gone ? 0 : dealDelay(seat, i, game),
-          still: !table.dealtHere,
+          still,
         }}
       >
-        <TurnedCard card={shown ? card : null} delay={i * 90} still={!table.dealtHere} />
+        <TurnedCard card={shown ? card : null} delay={i * 90} {still} />
       </div>
     {/each}
   </div>

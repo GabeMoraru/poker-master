@@ -57,7 +57,11 @@
     display: grid;
     justify-content: flex-start;
     z-index: 10;
-    transition: top var(--dur-slow) var(--ease-out);
+    transition:
+      top var(--dur-slow) var(--ease-out),
+      width var(--dur-slow) var(--ease-out),
+      height var(--dur-slow) var(--ease-out),
+      background-size var(--dur-slow) var(--ease-out);
     height: calc(var(--card-width) * 1.4);
     width: calc(var(--card-width) * 5 + 16px);
     /* printed on the felt: where the five cards go */
@@ -72,5 +76,6 @@
   }
   .boardCard {
     width: var(--card-width);
+    transition: width var(--dur-slow) var(--ease-out);
   }
 </style>
