@@ -103,15 +103,15 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
 
   const win: (Picture & {kind: 'win'}) | null = equity === null ? null : {kind: 'win', equity, needed: potOdds};
   const raisers: Picture | null = theirs
-    ? {kind: 'range', whose: 'raiser', raise: Array.from(theirs), stay: Array.from(theirs, () => 0), hand: null}
+    ? {kind: 'range', whose: 'raiser', raise: Array.from(theirs), stay: Array.from(theirs, () => 0), hand}
     : null;
-  const yours = yourRange(spot, legal.callAmount === 0, legal.raise !== null);
+  const yours = yourRange(spot, hand, legal.callAmount === 0, legal.raise !== null);
   // your own hand exactly as the options say it
   const often = (...types: Action['type'][]) =>
     ranked.reduce((sum, option) => sum + (types.includes(option.action.type) ? option.frequency : 0), 0);
   yours.raise[hand] = often('raise');
   yours.stay[hand] = often('call', 'check');
-  const pictures = [{...yours, hand}, win, raisers].filter((p) => p !== null);
+  const pictures = [yours, win, raisers].filter((p) => p !== null);
 
   // what a player asks: how tight is this spot, what is my hand good for against it, and what comes after a call
   const steps: HintStep[] = [];
@@ -154,7 +154,6 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
       choices: ordered(['Very', 'Fairly', 'Not very'], picky, view, 1),
       takeaway: {label: free ? 'Worth a raise' : 'Worth playing', value: `the top ${percent(Math.max(0.01, plays))}`},
       answer: `${free ? 'Raise' : 'Play'} about the top ${percent(Math.max(0.01, plays))} of hands.`,
-      // yours is not ringed yet: finding it is the next question
       picture: yours,
     });
     const paired = view.hole[0][0] === view.hole[1][0];
@@ -167,7 +166,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
         ? ['{+Already a big pair+}.', '{+A set wins a big pot+}.', ''][offers]
         : ['{+Makes big pairs+}.', '{+A flush can win a big pot+}.', '{-Seldom makes a strong hand-}.'][offers],
       cards: view.hole,
-      picture: {...yours, hand},
+      picture: yours,
     });
   }
 
@@ -189,7 +188,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
 }
 
 /** how balanced play splits every starting hand here, among the moves this seat has */
-function yourRange(spot: PreflopSpot, free: boolean, canRaise: boolean): Picture & {kind: 'range'} {
+function yourRange(spot: PreflopSpot, hand: number, free: boolean, canRaise: boolean): Picture & {kind: 'range'} {
   const play = strategyFor(spot.players, spot.hero, spot.stacks, spot.actions);
   const raises = canRaise && play.raiseTo > 0;
   const [raise, stay]: number[][] = [[], []];
@@ -199,7 +198,7 @@ function yourRange(spot: PreflopSpot, free: boolean, canRaise: boolean): Picture
     raise.push(raises && total ? raised / total : 0);
     stay.push(total ? stays / total : 0);
   });
-  return {kind: 'range', whose: 'you', raise, stay, hand: null};
+  return {kind: 'range', whose: 'you', raise, stay, hand};
 }
 
 const ranksOf = (hole: readonly Card[]) =>

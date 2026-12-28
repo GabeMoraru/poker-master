@@ -35,7 +35,7 @@ export type Picture =
   | {kind: 'outs'; cards: Card[]; next: number; byRiver: number | null}
   /** the 169 starting hands (row * 13 + column, ranks ace to two, suited above the diagonal), and how often each raises
       or only calls or checks. `whose`: yours from this seat, or what the raiser can have. `hand`: your own, to ring. */
-  | {kind: 'range'; whose: 'you' | 'raiser'; raise: number[]; stay: number[]; hand: number | null};
+  | {kind: 'range'; whose: 'you' | 'raiser'; raise: number[]; stay: number[]; hand: number};
 
 export interface HintStep {
   /** a question a good player asks here, ending in "?" */
