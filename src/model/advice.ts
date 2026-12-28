@@ -27,12 +27,10 @@ export type Picture =
   | {kind: 'win'; equity: number; needed: number | null}
   /** what happens to the best bet or raise: they fold, or call and you win or lose. Needs `foldsNeeded` as a pure bluff */
   | {kind: 'bet'; action: Action; allIn: boolean; folds: number; winsCalled: number | null; foldsNeeded: number}
-  /** the price of a call: what it costs, and what it can win */
+  /** the price of a call: what it costs, what it can win, and so how often it must win */
   | {kind: 'price'; call: number; pot: number}
-  /** whose possible hands suit the board: -1 all theirs, 1 all yours, and within `even` of 0 both alike */
-  | {kind: 'board'; edge: number; even: number}
-  /** what they can hold */
-  | {kind: 'hands'; makeup: Makeup}
+  /** what they can hold, and the part of each group that your hand beats as the cards lie */
+  | {kind: 'hands'; makeup: Makeup; beaten: Makeup}
   /** cards still to come that complete a draw, and the chance one of them comes next, or by the river (null on the turn) */
   | {kind: 'outs'; cards: Card[]; next: number; byRiver: number | null}
   /** the 169 starting hands (row * 13 + column, ranks ace to two, suited above the diagonal), and how often each raises
