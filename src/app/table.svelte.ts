@@ -21,7 +21,7 @@ import {coach, consultCoach} from './coach.svelte.ts';
 import {BEAT_MS, boardDelay, pace, SKIP_SCALE, sweepDelay, thinkMs} from './pace.svelte.ts';
 import {settings} from './settings.svelte.ts';
 import {recordHand} from './stats.svelte.ts';
-import {HUMAN, table, tableSnapshot, youAreIn} from './tableState.svelte.ts';
+import {HUMAN, table, tableSnapshot, youAreIn, youWon} from './tableState.svelte.ts';
 import {askBot} from './thinker.ts';
 
 // ---- pacing: one pending beat at a time
@@ -122,7 +122,7 @@ function schedule() {
 function settleHand(game: GameState) {
   if (table.tabShown) return;
   if (table.pot === 'paid') {
-    return wait(BEAT_MS.paid, () => {
+    return wait(youWon() ? BEAT_MS.yourWin : BEAT_MS.paid, () => {
       if (settings.showHands) table.viewingHands = true;
       else table.tabShown = true;
     });
@@ -138,7 +138,7 @@ function settleHand(game: GameState) {
       settleHand(game);
     });
   const ending = hands ? BEAT_MS.show + BEAT_MS.showdown : runout + BEAT_MS.uncontested;
-  wait(paying ? BEAT_MS.pay : ending, () => {
+  wait(paying ? BEAT_MS.pay + (youWon() ? BEAT_MS.yourChips : 0) : ending, () => {
     table.pot = paying ? 'paid' : 'paying';
     settleHand(game);
   });

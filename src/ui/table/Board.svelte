@@ -12,11 +12,14 @@
     game,
     geometry,
     highlight,
+    winning,
   }: {
     game: GameState;
     geometry: TableGeometry;
     /** the cards the coach's hint is about */
     highlight: Card[];
+    /** the five cards you won with */
+    winning: Card[];
   } = $props();
 
   const GAP_PX = 4;
@@ -43,6 +46,7 @@
             delay={turnDelay(boardDelay(i))}
             still={i < table.boardBefore}
             lit={highlight.includes(card)}
+            won={winning.indexOf(card)}
           />
         </div>
       {/each}
