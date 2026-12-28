@@ -115,6 +115,26 @@ export function potToWinner(node: Element, pot: Point): TransitionConfig {
   const {x, y} = offsetTo(node, pot);
   return {duration: BEAT_MS.pay, easing: cubicInOut, css: (_, u) => `transform: translate(${x * u}px, ${y * u}px)`};
 }
+/** one chip of a pot you won, tossed in an arc onto your stack: `index` of `count`, the last one landing as the pot is paid */
+export function chipToYou(
+  node: Element,
+  {pot, index, count}: {pot: Point; index: number; count: number},
+): TransitionConfig {
+  if (reducedMotion.matches || screenChangeMs()) return {duration: 0};
+  const duration = 460;
+  const lastLeaves = BEAT_MS.pay + BEAT_MS.yourChips - duration;
+  const {x, y} = offsetTo(node, pot);
+  // each takes its own way over
+  const height = 34 + ((index * 17) % 30);
+  return {
+    delay: count > 1 ? (lastLeaves * index) / (count - 1) : lastLeaves,
+    duration,
+    css: (t) => {
+      const left = 1 - cubicInOut(t);
+      return `transform: translate(${x * left}px, ${y * left - Math.sin(Math.PI * t) * height}px) rotate(${left * (index % 2 ? 300 : -300)}deg); opacity: ${Math.min(1, t * 8, (1 - t) * 10)}`;
+    },
+  };
+}
 /** a bet swept into the pot when the street ends */
 export function chipsToPot(node: Element, pot: Point): TransitionConfig {
   if (reducedMotion.matches || screenChangeMs()) return fade(node, {duration: REDUCED_FADE_MS});

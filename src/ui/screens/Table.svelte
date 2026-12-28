@@ -1,12 +1,14 @@
 <!-- The card table: where its parts go on this screen. Each part (the seats, the board, the pot, your cards, the coach, your
      moves, the bar tab) is a file of its own in ui/table/. -->
 <script lang="ts">
-  import type {Card} from '../../model/cards.ts';
+  import {idOf, type Card} from '../../model/cards.ts';
+  import {evaluate} from '../../model/evaluate.ts';
   import {gameOver, legalActions, potSize} from '../../model/game.ts';
+  import {strongestFive} from '../../model/holding.ts';
   import {coach} from '../../app/coach.svelte.ts';
   import {settings} from '../../app/settings.svelte.ts';
   import {continueAfterHand, doneViewingHands, skipToEnd, startNewGame} from '../../app/table.svelte.ts';
-  import {HUMAN, mostYouCanPutIn, table, youAreIn, yourTurn} from '../../app/tableState.svelte.ts';
+  import {HUMAN, mostYouCanPutIn, table, youAreIn, youWon, yourTurn} from '../../app/tableState.svelte.ts';
   import {openNotesOn, openSheet} from '../../app/ui.svelte.ts';
   import {act, dismissNudge} from '../../app/yourMove.svelte.ts';
   import ActionBar from '../table/ActionBar.svelte';
@@ -20,6 +22,7 @@
   import Pot from '../table/Pot.svelte';
   import Seats from '../table/Seats.svelte';
   import YourCards from '../table/YourCards.svelte';
+  import YourWin from '../table/YourWin.svelte';
 
   let {onhome}: {onhome: () => void} = $props();
 
@@ -69,6 +72,15 @@
   const limpers = $derived(game.log.filter((action) => action.street === 'preflop' && action.type === 'call').length);
   /** the cards the coach's hint is about */
   let highlight = $state<Card[]>([]);
+  /** the five cards you won with, once the pot is yours; none if everyone folded */
+  const winning = $derived.by(() => {
+    if (table.pot !== 'paid' || !game.result?.showdown || !youWon()) return [];
+    const {hole} = game.seats[HUMAN];
+    // yours last: of two equal cards the one in your hand lights up
+    const cards = [...game.board, ...hole].map(idOf);
+    const five = strongestFive(cards, evaluate(cards));
+    return [...hole, ...game.board].filter((card) => five.includes(card));
+  });
   const compact = $derived(coachRoom.coachBottom - coachRoom.coachTop < 200);
 </script>
 
@@ -94,9 +106,10 @@
 
   <Muck {game} {geometry} showHands={settings.showHands} />
   <Pot {game} {geometry} />
-  <Board {game} {geometry} {highlight} />
+  <Board {game} {geometry} {highlight} {winning} />
   <Seats {game} {geometry} showHands={settings.showHands} onseat={openNotesOn} />
-  <YourCards {game} {geometry} {highlight} />
+  <YourCards {game} {geometry} {highlight} {winning} />
+  <YourWin winnings={game.result ? game.result.net[HUMAN] + game.seats[HUMAN].total : 0} {geometry} />
 
   <div
     class="coachSlot"

@@ -29,6 +29,10 @@ export const BEAT_MS = {
   pay: 520,
   /** the winner lit up, before the tab */
   paid: 500,
+  /** you won: the last of your chips landing on your stack, before it counts */
+  yourChips: 320,
+  /** ...and your winning cards and the glow, before the tab */
+  yourWin: 1100,
 } as const;
 /** how a street's cards go out: the top card burned first, the flop's three as one; with everyone all in, each street in
     its own time */

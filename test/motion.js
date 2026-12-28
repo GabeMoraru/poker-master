@@ -45,6 +45,9 @@ const playToTheEnd = (p, action) =>
         won: all('.chip.won').map((el) => ({at: center(el), seat: el.closest('.seat').dataset.seat})),
         stack: document.querySelector('.you .stack').textContent,
         lit: all('.seat.winner').map((el) => el.dataset.seat),
+        tossed: all('.flyingChip').filter((el) => getComputedStyle(el).opacity > 0.5).length,
+        glow: all('.glow').length,
+        winningCards: all('[data-won]').map((el) => el.dataset.card),
         winnings: document.querySelector('#winnings b').textContent,
         shown: all('.cards.shown').map((el) => el.closest('.seat').dataset.seat),
         mucked: all('.chip.said')
@@ -154,6 +157,7 @@ try {
   for (const f of frames) {
     const paid = f.lit.length > 0;
     assert.equal(f.winnings, paid ? '+$200' : '$0', 'your winnings wait for the pot');
+    assert.equal(f.glow > 0, paid, 'the glow comes with the pot');
     if (f.boardSeen) assert.equal(f.stack, paid ? '$400' : 'All in', 'so do your chips');
   }
   assert.ok(
@@ -161,13 +165,21 @@ try {
     'the pot shows what is in it',
   );
 
-  // a split pot goes both ways
+  assert.ok(Math.max(...frames.map((f) => f.tossed)) > 2, 'the chips you won are tossed onto your stack');
+  assert.deepEqual(
+    frames.at(-1).winningCards.toSorted(),
+    ['7D', '9C', 'AH', 'AS', 'JH'].toSorted(),
+    'the five cards you won with light up',
+  );
+
+  // a split pot goes both ways, and nothing is won
   await sitDown(p, {
     holes: {0: ['AS', 'KH'], 1: ['AD', 'KC']},
     moves: [{type: 'raise', to: 200}],
   });
   const split = await playToTheEnd(p, {type: 'call'});
   assert.deepEqual(split.frames.at(-1).lit, ['0', '1'], 'a split pot goes to both');
+  assert.equal(split.frames.at(-1).glow + split.frames.at(-1).winningCards.length, 0, 'a split is no win');
   assert.deepEqual(split.frames.at(-1).shown, ['1'], 'an equal hand is shown');
 
   await p.close();

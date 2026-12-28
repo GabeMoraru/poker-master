@@ -11,11 +11,14 @@
     game,
     geometry,
     highlight,
+    winning,
   }: {
     game: GameState;
     geometry: TableGeometry;
     /** the cards the coach's hint is about */
     highlight: Card[];
+    /** the five cards you won with */
+    winning: Card[];
   } = $props();
 
   const you = $derived(game.seats[HUMAN]);
@@ -33,7 +36,13 @@
       {#each you.hole as card, i (i)}
         {const delay = $derived(dealDelay(HUMAN, i, game))}
         <div class="holeCard" in:dealtFrom|global={{from: geometry.pot, delay, still: !table.dealtHere}}>
-          <TurnedCard {card} delay={turnDelay(delay)} still={!table.dealtHere} lit={highlight.includes(card)} />
+          <TurnedCard
+            {card}
+            delay={turnDelay(delay)}
+            still={!table.dealtHere}
+            lit={highlight.includes(card)}
+            won={winning.indexOf(card)}
+          />
         </div>
       {/each}
     </div>
