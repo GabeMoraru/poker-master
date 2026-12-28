@@ -140,5 +140,11 @@ function exploit(
   const usual = options.find((option) => sameAction(option.action, balanced[0].action))!;
   const gain = top.expectedValue - usual.expectedValue;
   if (gain < Math.max(EXPLOIT_DOLLARS, EXPLOIT_POT_SHARE * pot)) return null;
-  return {action: top.action, seat: opponent, gain, text: `${tendency.seen}: ${tendency.lesson[top.action.type]}.`};
+  return {
+    action: top.action,
+    seat: opponent,
+    gain,
+    seen: tendency.seen,
+    lesson: `${tendency.lesson[top.action.type]}.`,
+  };
 }

@@ -1,9 +1,8 @@
 <!-- The bar tab that settles a hand: a torn receipt sliding up over your moves with what you won or lost, who showed what,
-     and each of your moves next to the coach's. -->
+     and each of your moves: ticked, or with the coach's better one and how far off it was. -->
 <script lang="ts">
   import {evaluate, describeScore} from '../../model/evaluate.ts';
   import {idOf} from '../../model/cards.ts';
-  import {dollars} from '../../model/explain.ts';
   import {gameOver, type GameState} from '../../model/game.ts';
   import {HUMAN, nameOf, type ReviewedMove} from '../../app/tableState.svelte.ts';
   import {arrive, EASE, screenChangeMs} from '../../lib/motion.ts';
@@ -76,15 +75,23 @@
       <div class="scroller">
         <table class="moves">
           <thead>
-            <tr><th></th><th>You</th><th>Coach</th><th class="cost">Cost</th></tr>
+            <tr><th></th><th>You</th><th colspan="2">Better</th></tr>
           </thead>
           <tbody>
             {#each moves as move, i (i)}
-              <tr class={{off: !move.good}}>
+              <tr>
                 <td class="street">{move.street === moves[i - 1]?.street ? '' : STREET_NAME[move.street]}</td>
                 <td>{describeAction(move.yours, move)}</td>
-                <td>{describeAction(move.coach, move)}</td>
-                <td class="cost">{move.good ? '✓' : `−${dollars(move.cost)}`}</td>
+                {#if move.good}
+                  <td colspan="2" class="mark good">
+                    <svg viewBox="0 0 16 16" role="img" aria-label="Good move">
+                      <path d="M2.5 8.5 6.5 12.5 13.5 3.5" />
+                    </svg>
+                  </td>
+                {:else}
+                  <td>{describeAction(move.coach, move)}</td>
+                  <td class={['mark', {big: move.big}]}>{move.big ? 'Mistake' : 'Slip'}</td>
+                {/if}
               </tr>
             {/each}
           </tbody>
@@ -165,17 +172,22 @@
   .street {
     color: #6e5c47;
   }
-  .cost {
+  .mark {
     text-align: right;
     padding-right: 0;
-    color: var(--bottle);
+  }
+  .mark.big {
+    color: var(--brick);
     font-weight: 700;
   }
-  th.cost {
-    color: #6e5c47;
-  }
-  .off .cost {
-    color: var(--brick);
+  .good svg {
+    width: 15px;
+    vertical-align: -2px;
+    fill: none;
+    stroke: var(--bottle);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .buttons {
     display: flex;

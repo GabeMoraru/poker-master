@@ -67,12 +67,7 @@ const share = (weights: ArrayLike<number>) =>
 
 /** the strategy's words are in big blinds; the table's money is dollars */
 const inDollars = (text: string) =>
-  text
-    .replace(/([\d.]+) big blinds/g, (_, blinds: string) => dollars(+blinds * BIG_BLIND))
-    .replace(
-      /costs ([\d.]+) to win ([\d.]+)/,
-      (_, cost: string, pot: string) => `costs ${dollars(+cost * BIG_BLIND)} to win ${dollars(+pot * BIG_BLIND)}`,
-    );
+  text.replace(/([\d.]+) big blinds/g, (_, blinds: string) => dollars(+blinds * BIG_BLIND));
 
 export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
   if (view.turn !== view.seat) throw new Error(`advise: seat ${view.seat} is not to act`);
@@ -134,28 +129,25 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
       question: raises.length > 1 ? 'What re-raises like that?' : 'What raises like that?',
       choices: percentChoices(width, view, 'Top '),
       takeaway: {label: 'They raise', value: `the top ${percent(width)}`},
-      answer: `About the best ${percent(width)} of hands${width < 0.12 ? ': {-a tight range-}' : width > 0.35 ? ': {+a loose range+}' : ''}.`,
+      answer: width < 0.12 ? '{-A tight range-}.' : width > 0.35 ? '{+A loose range+}.' : '',
       picture: raisers ?? undefined,
     });
     steps.push({
       question: 'How often do you win?',
       choices: percentChoices(equity, view),
       takeaway: {label: 'You win', value: percent(equity)},
-      answer: `Yours is in the top ${percent(strength)} of all hands, and wins about ${percent(equity)} against ${solved.rivals > 1 ? `the ${solved.rivals} players in` : 'theirs'}.`,
+      answer: solved.rivals > 1 ? `Against all ${solved.rivals} players in.` : '',
       cards: view.hole,
-      picture: potOdds === null ? (win ?? undefined) : undefined,
+      // the price comes with the next question
+      picture: {kind: 'win', equity, needed: null},
     });
     if (potOdds !== null)
       steps.push({
         question: 'How often must you win?',
-        clue: `It costs ${dollars(callAmount)} to win ${dollars(pot)}.`,
+        clue: {kind: 'price', call: callAmount, pot},
         choices: percentChoices(potOdds, view),
         takeaway: {label: 'To call, you need', value: percent(potOdds)},
-        answer: `${dollars(callAmount)} to win ${dollars(pot)}: you need ${percent(potOdds)}. ${
-          behind > 0
-            ? 'Someone behind you can still raise, so you need a bit more.'
-            : 'Acting last after the flop helps, acting first hurts.'
-        }`,
+        answer: behind > 0 ? 'A bit more: someone behind you can still raise.' : '',
         picture: win ?? undefined,
       });
   } else {
@@ -166,7 +158,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
       clue: toAct,
       choices: opens < 0.005 ? undefined : percentChoices(opens, view, 'Top '),
       takeaway: {label: 'This seat raises', value: `the top ${percent(opens)}`},
-      answer: `${toAct} Balanced play raises about the best ${percent(opens)} of hands from this seat.`,
+      answer: opens < 0.005 ? 'Almost none.' : '',
       // yours is not ringed yet: finding it is the next question
       picture: yours,
     });
@@ -174,7 +166,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
       question: 'How good is your hand?',
       choices: percentChoices(strength, view, 'Top '),
       takeaway: {label: 'Your hand', value: `in the top ${percent(strength)}`},
-      answer: `In the top ${percent(strength)} of all hands. ${suitedness(view.hole)}`,
+      answer: suitedness(view.hole),
       cards: view.hole,
       picture: {...yours, hand},
     });
@@ -188,7 +180,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
       .some((o) => o.frequency > 0.05 && o.expectedValue >= best!.expectedValue - closeCall(pot)),
     why: inDollars(solved.reason),
     pictures,
-    details: [`${solved.label}.`, ...solved.details.map(inDollars)],
+    details: solved.details.map(inDollars),
     steps,
     numbers: {equity, potOdds, foldChance: null, foldsNeeded: null, equityWhenCalled: null},
     exploit:
@@ -213,17 +205,17 @@ function yourRange(spot: PreflopSpot, free: boolean, canRaise: boolean): Picture
 
 function suitedness(hole: readonly Card[]): string {
   const [a, b] = hole.map((card) => RANKS.indexOf(card[0] as never));
-  if (a === b) return 'A pair can win unimproved, or hit a set one flop in eight.';
+  if (a === b) return 'A set comes one flop in eight.';
   const suited = hole[0][1] === hole[1][1];
   const gap = Math.abs(a - b);
   const close = gap <= 3 && Math.max(a, b) >= 5;
   return suited && close
-    ? 'Suited and close together: {+it plays better than it looks+}.'
+    ? 'Suited and close: {+plays better than it looks+}.'
     : suited
-      ? 'Being suited adds a few flushes.'
+      ? 'Suited adds a few flushes.'
       : close
-        ? 'Not suited, so mostly straights and pairs.'
-        : 'Neither suited nor close together: {-it mostly makes one pair-}.';
+        ? 'Mostly straights and pairs.'
+        : '{-Mostly makes one pair-}.';
 }
 
 /** hands before a raising habit counts, and how far off typical it must be */
@@ -254,12 +246,12 @@ function exploitRaiser(
   const usual = against.find((option) => sameAction(option.action, options[0].action))!;
   const gain = top.expectedValue - usual.expectedValue;
   if (gain < 0.5) return null;
-  const seen = `raised ${read.raisedHands} of ${read.hands} hands`;
   return {
     action: top.action,
     seat,
     gain,
-    text: `${seen}: ${ratio > 1 ? 'that is a loose raiser, so your hand is worth more' : 'that is a tight raiser, so your hand is worth less'}.`,
+    seen: `raised ${read.raisedHands} of ${read.hands} hands`,
+    lesson: ratio > 1 ? 'a loose raiser: your hand is worth more.' : 'a tight raiser: your hand is worth less.',
   };
 }
 /** the strongest `ratio` times as many hands as the range holds, in the order of raw strength */

@@ -1,10 +1,9 @@
 <!-- Everything the coach weighed for the decision in front of you: every option, the pictures behind the pick, the finer
      points, and how sure it can be. -->
 <script lang="ts">
-  import {closeCall, type Advice, type Picture as PictureData} from '../../model/advice.ts';
-  import {dollars, percent} from '../../model/explain.ts';
+  import type {Advice, Picture as PictureData} from '../../model/advice.ts';
+  import {dollars} from '../../model/explain.ts';
   import {nameOf} from '../../app/tableState.svelte.ts';
-  import {costlyFrom} from '../../app/yourMove.svelte.ts';
   import ChalkText from '../table/ChalkText.svelte';
   import {describeAction, type Spot} from '../table/describe.ts';
   import MoveSwatch from '../table/MoveSwatch.svelte';
@@ -20,36 +19,37 @@
       case 'win':
         return 'If it goes to showdown';
       case 'bet':
-        return `If you ${describeAction(picture.action, spot).replace(/^./, (c) => c.toLowerCase())}`;
+        return `If you ${picture.allIn ? 'go all in' : describeAction(picture.action, spot).toLowerCase()}`;
       case 'hands':
         return 'What they can have';
       case 'outs':
         return 'Cards that help you';
+      case 'price':
+        return 'The price';
+      case 'board':
+        return 'Who the board suits';
       case 'range':
         return picture.whose === 'you' ? 'Every hand from your seat' : 'Hands that raise like that';
     }
   };
   const SOURCE = {
-    solved: 'Solved for this exact spot, hand against hand.',
-    adjusted: 'From a solved strategy, adjusted to these sizes.',
-    estimated: 'An estimate: several players, uneven stacks or an unusual line, so treat close options as close.',
+    solved: 'Solved for this exact spot.',
+    adjusted: 'Adjusted from a solved spot.',
+    estimated: 'An estimate: treat close options as equal.',
   } as const;
 </script>
 
 {#snippet drawn(picture: PictureData)}
   <h4>{headingOf(picture)}</h4>
   <Picture {picture} labels />
-  {#if picture.kind === 'range'}
-    <p class="small">
-      {#if picture.whose === 'you'}<MoveSwatch move="raise" /> raise, <MoveSwatch move="call" /> call or check, <MoveSwatch
-          move="fold"
-        /> fold. Yours is ringed.{/if}
-      Suited hands (s) are above the pairs, offsuit (o) below.
+  {#if picture.kind === 'range' && picture.whose === 'you'}
+    <p class="small key">
+      <span><MoveSwatch move="raise" /> Raise</span>
+      <span><MoveSwatch move="call" /> Call or check</span>
+      <span><MoveSwatch move="fold" /> Fold</span>
     </p>
   {:else if picture.kind === 'outs'}
-    <p class="small">Shortcut at the table: roughly 2% per card, for each card still to come.</p>
-  {:else if picture.kind === 'bet' && (picture.winsCalled ?? 0) < 0.5}
-    <p class="small">With no other way to win, it profits once {percent(picture.foldsNeeded)} fold.</p>
+    <p class="small">Shortcut: 2% per card that helps, for each card to come.</p>
   {/if}
 {/snippet}
 
@@ -61,21 +61,16 @@
       <ChalkText text={advice.why} />
     </p>
     {#if first}{@render drawn(first)}{/if}
-    <OptionBars options={advice.options} {spot} close={closeCall(pot)} costly={costlyFrom(pot)} />
-    <p class="small">
-      How often: balanced play mixes moves, so nobody can read you. Cost: dollars given up on average against the best.
-    </p>
+    <OptionBars options={advice.options} {spot} {pot} />
   </section>
 
   {#if advice.exploit}
     <section>
       <h4>Against {nameOf(advice.exploit.seat)}</h4>
-      <p>
-        <b>{describeAction(advice.exploit.action, spot)}</b> earns about {dollars(advice.exploit.gain)} more. {nameOf(
-          advice.exploit.seat,
-        )}
-        <ChalkText text={advice.exploit.text} />
-      </p>
+      <ul>
+        <li><b>{describeAction(advice.exploit.action, spot)}</b>: about {dollars(advice.exploit.gain)} better</li>
+        <li>They {advice.exploit.seen}: {advice.exploit.lesson}</li>
+      </ul>
     </section>
   {/if}
 
@@ -133,6 +128,10 @@
   }
   .card .small {
     color: var(--ink-dim);
+  }
+  .key {
+    display: flex;
+    gap: 14px;
   }
   ul {
     margin: 0;

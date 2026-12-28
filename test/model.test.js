@@ -171,7 +171,7 @@ test('advice is legal, ranked and whole on every street, at each table size', ()
         assert.ok(advice.why && advice.steps.length >= 2, 'words for it');
         for (const {choices, takeaway, clue} of advice.steps) {
           assert.doesNotMatch(
-            `${takeaway.label} ${takeaway.value} ${clue}`.replace(/undefined$/, ''),
+            `${takeaway.label} ${takeaway.value} ${JSON.stringify(clue)}`.replace(/undefined$/, ''),
             /NaN|undefined|null/,
           );
           if (!choices) continue;
@@ -180,13 +180,18 @@ test('advice is legal, ranked and whole on every street, at each table size', ()
         }
         for (const text of [advice.why, ...advice.details, ...advice.steps.map((step) => step.answer)])
           assert.doesNotMatch(text, /NaN|undefined|null|Infinity/, text);
-        const drawn = [...advice.pictures, ...advice.steps.flatMap((step) => step.picture ?? [])];
+        const drawn = [
+          ...advice.pictures,
+          ...advice.steps.flatMap(({clue, picture}) => [clue, picture].filter((p) => p?.kind)),
+        ];
         for (const picture of drawn) {
           const shares = {
             win: () => [picture.equity, picture.needed ?? 0],
             bet: () => [picture.folds, picture.winsCalled ?? 0, picture.foldsNeeded],
             hands: () => [Object.values(picture.makeup).reduce((sum, share) => sum + share)],
             outs: () => (picture.cards.some((card) => [...view.hole, ...view.board].includes(card)) ? [NaN] : []),
+            price: () => [picture.call / (picture.call + picture.pot)],
+            board: () => [Math.abs(picture.edge), picture.even],
             range: () => picture.raise.map((raise, k) => raise + picture.stay[k]),
           }[picture.kind]();
           assert.ok(
@@ -388,17 +393,20 @@ test('a draw comes with its real chance, and says when a higher flush can beat i
 test('the highest missing card of the flush suit is pointed out, and only that one', () => {
   const river = ['KH', '9H', '2H', '7S', 'TD'];
   const checks = Array.from({length: 4}, () => ({type: 'check'}));
-  assert.match(wordsOf(onBoard(['AH', '4C'], river, checks)), /your ace of the flush suit rules out/i);
-  assert.match(wordsOf(onBoard(['QH', '4C'], ['AH', ...river.slice(0, 2), '7S', 'TD'], checks)), /queen of the flush/);
+  assert.match(wordsOf(onBoard(['AH', '4C'], river, checks)), /your ace rules out the best flush/i);
+  assert.match(
+    wordsOf(onBoard(['QH', '4C'], ['AH', ...river.slice(0, 2), '7S', 'TD'], checks)),
+    /your queen rules out the best flush/i,
+  );
   for (const hole of [
     ['QH', '4C'],
     ['AS', '4C'],
     ['AH', '4H'],
   ])
-    assert.doesNotMatch(wordsOf(onBoard(hole, river, checks)), /flush suit/, hole);
+    assert.doesNotMatch(wordsOf(onBoard(hole, river, checks)), /rules out/, hole);
 });
 
-test('equal sizes are called equal, and do not hide that checking is as good', () => {
+test('equal sizes are called equal', () => {
   for (const [hole, board] of [
     [
       ['2H', '4S'],
@@ -418,16 +426,14 @@ test('equal sizes are called equal, and do not hide that checking is as good', (
     const equal = others.filter((option) => option.expectedValue >= best.expectedValue - closeCall(12));
     const sizes = best.action.type === 'raise' && equal.some((option) => option.action.type === 'raise');
     assert.equal(/size matters little/.test(wordsOf(advice)), sizes);
-    if (sizes && equal.some((option) => option.action.type === 'check'))
-      assert.match(wordsOf(advice), /Checking is worth/);
   }
 });
 
 test('one pair with a lot left to play for gets a warning', () => {
   const flop = ['KH', '9D', '2C', '7S', 'TD'];
-  assert.match(wordsOf(onBoard(['KS', 'QS'], flop)), /one pair rarely wants/);
-  assert.doesNotMatch(wordsOf(onBoard(['KS', 'QS'], flop, [], [60, 60])), /one pair rarely wants/);
-  assert.doesNotMatch(wordsOf(onBoard(['9S', '9C'], flop)), /one pair rarely wants/);
+  assert.match(wordsOf(onBoard(['KS', 'QS'], flop)), /risk on one pair/);
+  assert.doesNotMatch(wordsOf(onBoard(['KS', 'QS'], flop, [], [60, 60])), /risk on one pair/);
+  assert.doesNotMatch(wordsOf(onBoard(['9S', '9C'], flop)), /risk on one pair/);
 });
 
 test('a small pair hears what its call must bring back', () => {
@@ -435,8 +441,8 @@ test('a small pair hears what its call must bring back', () => {
     const game = applyAction(dealHand({players: 2, button: 1, holes: {0: hole}}), {type: 'raise', to});
     return wordsOf(advise(viewFor(game, 0)));
   };
-  assert.match(facing(['3S', '3C'], 12), /to pay by itself, this call of \$10 must then bring back about \$85/);
-  assert.doesNotMatch(facing(['AS', 'AC'], 12), /bring back/);
+  assert.match(facing(['3S', '3C'], 12), /To pay by itself, a set must win about \$85/);
+  assert.doesNotMatch(facing(['AS', 'AC'], 12), /pay by itself/);
 });
 
 test("a hint's right answer stands in every place about as often", () => {

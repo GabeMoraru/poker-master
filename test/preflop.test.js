@@ -155,7 +155,7 @@ function randomLine(random, players) {
         where,
       );
       for (const text of [advice.label, advice.reason, ...advice.details]) {
-        assert.ok(text.length <= 125, `${text.length} characters: ${text}`);
+        assert.ok(text.length <= 90, `${text.length} characters: ${text}`);
         assert.ok(!/undefined|NaN/.test(text), text);
       }
       for (let other = 0; other < players; other++) {

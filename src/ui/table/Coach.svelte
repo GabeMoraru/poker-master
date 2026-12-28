@@ -1,16 +1,15 @@
 <!-- The coach's menu card between the felt and your moves.
      Hints: one leading question at a time. You answer it with a tap and see how you did and why; at the end your clues
      stand together, and the move is yours to find: the coach's shows only if you ask.
-     Optimal: the move as a brick headline, a picture of why (Picture.svelte), a line of words, and every option with how often balanced play picks it and what it costs
-     against the pick, colored by that cost. Under either, a play that punishes this opponent's habits, and the way to the
-     full breakdown. Also asks "Sure?" about a costly move. -->
+     Optimal: the move as a brick headline, a picture of why (Picture.svelte), a few words, and what the best options win on
+     average. Under either, a play that punishes this opponent's habits, and the way to the full breakdown.
+     Also asks "Sure?" about a costly move. Pictures first: words say only what no picture here shows. -->
 <script lang="ts">
-  import {closeCall, type Advice} from '../../model/advice.ts';
+  import type {Advice} from '../../model/advice.ts';
   import type {Card} from '../../model/cards.ts';
   import type {Action} from '../../model/game.ts';
   import type {LearningMode} from '../../app/settings.svelte.ts';
   import {nameOf, type Nudge} from '../../app/tableState.svelte.ts';
-  import {costlyFrom} from '../../app/yourMove.svelte.ts';
   import {chalkIn, fadeOut, reveal, rise} from '../motion.ts';
   import Swap from '../parts/Swap.svelte';
   import ChalkText from './ChalkText.svelte';
@@ -64,6 +63,15 @@
   /** the picture that explains the pick; the chart of hands stands beside the rest, the others over it */
   const picture = $derived(advice?.pictures[0]);
   const chart = $derived(picture?.kind === 'range');
+  /** the price against your chances, where that is what is wrong with folding or calling */
+  const doubt = $derived(
+    advice?.pictures.find(
+      (drawn) =>
+        drawn.kind === 'win' &&
+        drawn.needed !== null &&
+        (drawn.equity > drawn.needed ? nudge?.action.type === 'fold' : nudge?.action.type === 'call'),
+    ),
+  );
   const MOVE_NAME = {check: 'Check', call: 'Call', raise: 'Raise'} as const;
   const say = (action: Action) => describeAction(action, spot);
   /** what the card is showing: a change of subject or part wipes it and writes the new one */
@@ -80,6 +88,7 @@
       <div class="content spread" in:chalkIn out:fadeOut>
         {#if nudge}
           <h2 class="title">Sure? <span class="costly">{say(nudge.action)}</span></h2>
+          {#if doubt}<Picture picture={doubt} />{/if}
           <p class="line"><ChalkText text={nudge.reason} /></p>
           <!-- the coach's way out is the strong button; going ahead anyway is printed in the warning's brick -->
           <div class="actions">
@@ -109,14 +118,7 @@
           {/snippet}
           {#snippet bars()}
             {#if !compact && advice.options.length > 1}
-              <OptionBars
-                options={advice.options}
-                {spot}
-                close={closeCall(pot)}
-                costly={costlyFrom(pot)}
-                most={advice.exploit ? 2 : 3}
-                chartKey={chart}
-              />
+              <OptionBars options={advice.options} {spot} {pot} most={advice.exploit ? 2 : 3} chartKey={chart} />
             {/if}
           {/snippet}
           {#if chart && picture}
@@ -143,7 +145,7 @@
           {#if advice.exploit}
             <p class="line exploit">
               <b>Against {nameOf(advice.exploit.seat)}: {say(advice.exploit.action)}.</b>
-              {#if !compact}<ChalkText text={advice.exploit.text} />{/if}
+              {#if !compact}They {advice.exploit.seen}.{/if}
             </p>
           {/if}
         {:else if step}
@@ -171,7 +173,7 @@
               {#if answerShown}
                 <div class={['answer', {beside: step.picture?.kind === 'range'}]}>
                   {#if step.picture?.kind === 'range'}<Picture picture={step.picture} />{/if}
-                  <p class="line"><ChalkText text={step.answer} /></p>
+                  {#if step.answer}<p class="line"><ChalkText text={step.answer} /></p>{/if}
                   {#if step.picture && step.picture.kind !== 'range'}
                     <Picture picture={step.picture} most={compact ? 3 : undefined} />
                   {/if}
@@ -196,9 +198,13 @@
                   </button>
                 </div>
               {:else}
-                {#if step.clue}<p class="line"><ChalkText text={step.clue} /></p>{/if}
+                {#if typeof step.clue === 'string'}
+                  <p class="line">{step.clue}</p>
+                {:else if step.clue}
+                  <Picture picture={step.clue} />
+                {/if}
                 {#if step.choices}
-                  <div class="actions choices">
+                  <div class={['actions choices', {across: typeof step.clue === 'object'}]}>
                     {#each step.choices.labels as label, i (label)}
                       <button
                         class="inkButton choice"
@@ -308,6 +314,12 @@
   .compact .answer {
     gap: 3px;
   }
+  /* the picture is the answer: drawn large where there is room */
+  .coach:not(.compact) .answer {
+    --bar: 22px;
+    --out: 34px;
+    gap: 10px;
+  }
   /* the chart of hands at the left, words or options at its right */
   .beside {
     display: grid;
@@ -372,6 +384,7 @@
     font-size: 22px;
   }
   .compact .spread {
+    --bar: 9px;
     gap: 2px;
   }
   .actions {
@@ -386,12 +399,14 @@
     align-items: stretch;
     gap: 8px;
   }
-  /* a short screen: the answers share a row evenly */
-  .compact .choices {
+  /* a short screen, or a picture over them: the answers share a row evenly */
+  .compact .choices,
+  .across {
     flex-direction: row;
     gap: 10px;
   }
-  .compact .choice {
+  .compact .choice,
+  .across .choice {
     flex: 1;
     min-width: 0;
     padding: 0 6px;
