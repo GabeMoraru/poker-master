@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import {advise, closeCall, sameAction, valueOf} from '../src/model/coach.ts';
 import {botAction, castCharacters} from '../src/model/bots.ts';
 import {idOf} from '../src/model/cards.ts';
+import {percentChoices} from '../src/model/explain.ts';
 import {nextChips, roundToChips} from '../src/model/chips.ts';
 import {describeScore, evaluate} from '../src/model/evaluate.ts';
 import {
@@ -397,4 +398,25 @@ test('a small pair hears what its call must bring back', () => {
   };
   assert.match(facing(['3S', '3C'], 12), /to pay by itself, this call of \$10 must then bring back about \$85/);
   assert.doesNotMatch(facing(['AS', 'AC'], 12), /bring back/);
+});
+
+test("a hint's right answer stands in every place about as often", () => {
+  const places = [0, 0, 0];
+  for (let seed = 1; seed <= 400; seed++) {
+    const view = viewFor(newGame(6, seed), 0);
+    // the shares that seats raise, where the middle was right five times in six
+    for (const share of [0.11, 0.13, 0.17, 0.23, 0.4]) {
+      const {labels, right} = percentChoices(share, view);
+      places[right]++;
+      assert.equal(labels[right], `${Math.round(share * 100)}%`);
+    }
+    for (let percent = 0; percent <= 100; percent++) {
+      const numbers = percentChoices(percent / 100, view).labels.map(parseFloat);
+      assert.ok(numbers[0] >= 1 && numbers[2] <= 99 && numbers[1] - numbers[0] >= 4, `${numbers}`);
+    }
+  }
+  assert.ok(
+    places.every((count) => count > 580 && count < 750),
+    `${places}`,
+  );
 });
