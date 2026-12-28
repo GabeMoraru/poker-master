@@ -132,7 +132,6 @@ export function advisePreflop(spot: PreflopSpot): PreflopAdvice {
       rivals: rivals.length,
       width,
       stack,
-      source: play.source,
     }),
     source: play.source,
     equity,

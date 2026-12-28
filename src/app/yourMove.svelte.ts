@@ -30,7 +30,7 @@ export function act(action: Action, {confirmed = false} = {}): void {
     const value = valueOf(weighed, action);
     const cost = value === null ? 0 : Math.max(0, weighed.options[0].expectedValue - value);
     if (settings.learning === 'hints' && !confirmed && cost >= costlyFrom(potSize(game)))
-      table.nudge = {action, cost, reason: explainCost(viewFor(game, HUMAN), action, advice, cost)};
+      table.nudge = {action, cost, reason: explainCost(action, advice, cost)};
     else play(game, action, cost);
   };
   if (settings.learning !== 'hints' || !isNewSize(advice, action, game)) return judge(advice);
@@ -66,7 +66,7 @@ function play(game: GameState, action: Action, cost?: number) {
       street: game.street,
       yours: action,
       coach: advice.best,
-      cost,
+      big: cost >= costlyFrom(potSize(game)),
       good,
       facingBet: game.toMatch > 0,
       most: mostYouCanPutIn(game),

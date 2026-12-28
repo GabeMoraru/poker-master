@@ -36,11 +36,12 @@
     <h3>The coach</h3>
     <p>
       Tap the neon sign to switch it. <b>Hints</b> asks the questions a good player asks. Tap an answer, see why, then
-      add it up and find the move yourself. It checks with you before a costly one. <b>Optimal</b> shows the move, the
-      size and a picture of why. <b>Full breakdown</b> has every option and number.
+      add it up and find the move yourself. It checks with you before a costly one. <b>Optimal</b> shows the move, a
+      picture of why, and what each move wins on average, with folding as $0. <b>Full breakdown</b> has the rest.
     </p>
     <p>
-      After each hand, the tab puts your moves next to the coach's. The coach and the opponents never see hidden cards.
+      After each hand, the tab ticks your good moves and shows a better one for the rest: a slip is small, a mistake is
+      not. The coach and the opponents never see hidden cards.
     </p>
   </section>
 

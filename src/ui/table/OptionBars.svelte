@@ -1,5 +1,5 @@
-<!-- The coach's options, best first: a bar of how often balanced play picks each with this hand, and the dollars it gives
-     up against the best, in bottle (as good), mustard (behind) or brick (costly). Printed on the coach's card stock. -->
+<!-- The coach's options, best first: a bar of what each wins on average from here, green, or loses, striped brick to the
+     left of nothing. Folding is that nothing. Printed on the coach's card stock. -->
 <script lang="ts">
   import type {OptionValue} from '../../model/advice.ts';
   import {dollars} from '../../model/explain.ts';
@@ -9,55 +9,64 @@
   let {
     options,
     spot,
-    close,
-    costly,
+    pot,
     most = Infinity,
     chartKey = false,
   }: {
     options: OptionValue[];
     spot: Spot;
-    /** dollars within which options are as good as equal, and from which one is costly */
-    close: number;
-    costly: number;
+    pot: number;
     most?: number;
     /** beside the chart of starting hands: each option wears its ink there */
     chartKey?: boolean;
   } = $props();
 
-  const rows = $derived(
-    options.slice(0, most).map((option) => {
-      const cost = Math.max(0, options[0].expectedValue - option.expectedValue);
-      return {option, cost, tone: cost <= close ? 'close' : cost < costly ? 'behind' : 'costly'};
+  /** a full bar is never less than this share of the pot, so pennies look like pennies */
+  const LEAST_POT_SHARE = 0.25;
+
+  // before the flop the pick can be worth a few cents less than the next: they are as good as equal, and shown so
+  const values = $derived(
+    options.slice(0, most).map(({expectedValue}) => {
+      const cents = Math.round(Math.min(expectedValue, options[0].expectedValue) * 10) / 10;
+      return cents || 0;
     }),
   );
+  const full = $derived(Math.max(...values, LEAST_POT_SHARE * pot));
+  /** how much of the scale lies left of nothing: a loss past the longest win is cut there, its number says the rest */
+  const below = $derived(Math.min(full, Math.max(0, ...values.map((value) => -value))));
+  const share = (value: number) => (Math.min(full, Math.abs(value)) / (full + below)) * 100;
+  const zero = $derived((below / (full + below)) * 100);
 </script>
 
 <ol class="odds">
-  <li class="oddsHead" aria-hidden="true">
-    <span></span><span>How often</span><span class="cost">Cost</span>
-  </li>
-  {#each rows as { option, cost, tone }, i (i)}
-    <li class={{best: i === 0}} data-gap-tone={tone} style:--row-index={i}>
+  <li class="oddsHead" aria-hidden="true"><span></span><span class="title">Wins on average</span></li>
+  {#each values as value, i (i)}
+    <li class={{best: i === 0}} data-value={value} style:--row-index={i}>
       <span>
-        {#if chartKey}<MoveSwatch move={option.action.type} />{/if}
-        {describeAction(option.action, spot)}
+        {#if chartKey}<MoveSwatch move={options[i].action.type} />{/if}
+        {describeAction(options[i].action, spot)}
       </span>
-      <span class="rail" role="img" aria-label="{Math.round(option.frequency * 100)}% of the time">
-        <span class="fill" style:--share={option.frequency}></span>
+      <span class="rail" aria-hidden="true">
+        <span
+          class={['fill', {loses: value < 0}]}
+          style:left="{value < 0 ? zero - share(value) : zero}%"
+          style:width="{share(value)}%"
+        ></span>
+        <span class="zero" style:left="{zero}%"></span>
       </span>
-      <span class="cost">{i === 0 ? 'best' : cost < 0.05 ? 'same' : `−${dollars(cost)}`}</span>
+      <span class="value">{value < 0 ? '−' : value ? '+' : ''}{dollars(Math.abs(value))}</span>
     </li>
   {/each}
 </ol>
 
 <style>
-  /* one grid for every row, so the labels, bars and costs line up in columns whatever the labels' widths */
+  /* one grid for every row, so the labels, bars and values line up in columns whatever the labels' widths */
   .odds {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: max-content 1fr minmax(5.4ch, max-content);
+    grid-template-columns: max-content 1fr minmax(5ch, max-content);
     column-gap: 10px;
     row-gap: 2px;
   }
@@ -88,35 +97,46 @@
     font: 700 12px var(--font-ui);
     letter-spacing: 0.06em;
   }
+  .title {
+    grid-column: 2 / -1;
+    text-align: right;
+  }
   .rail {
-    display: block;
-    height: 6px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--ink-black) 12%, transparent);
+    position: relative;
+    height: 10px;
   }
   .fill {
-    display: block;
-    width: calc(100% * var(--share));
-    height: 100%;
-    border-radius: inherit;
+    position: absolute;
+    inset-block: 0;
+    border-radius: 0 3px 3px 0;
+    background: var(--bottle);
     transform-origin: left;
     animation: grow 600ms var(--ease-out) calc(var(--row-index) * 60ms) both;
   }
-  /* the card's inks: bottle as good as the pick, mustard behind, brick costly */
-  [data-gap-tone='close'] .fill {
-    background: var(--bottle);
+  /* striped too, so red and green are never told apart by color alone */
+  .loses {
+    border-radius: 3px 0 0 3px;
+    background: repeating-linear-gradient(
+      135deg,
+      var(--brick) 0 3px,
+      color-mix(in srgb, var(--brick) 55%, var(--card-stock)) 3px 5px
+    );
+    transform-origin: right;
   }
-  [data-gap-tone='behind'] .fill {
-    background: var(--mustard);
+  /* nothing won, nothing lost: one line down through every row */
+  .zero {
+    position: absolute;
+    inset-block: -6px;
+    width: 1.5px;
+    margin-left: -0.75px;
+    background: color-mix(in srgb, var(--ink-black) 45%, transparent);
   }
-  [data-gap-tone='costly'] .fill {
-    background: var(--brick);
+  li:last-child .zero {
+    bottom: 0;
   }
-  .cost {
+  .value {
     text-align: right;
-  }
-  [data-gap-tone='costly'] .cost {
-    color: var(--brick);
+    font-variant-numeric: tabular-nums;
   }
   @keyframes grow {
     from {

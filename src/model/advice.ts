@@ -27,6 +27,10 @@ export type Picture =
   | {kind: 'win'; equity: number; needed: number | null}
   /** what happens to the best bet or raise: they fold, or call and you win or lose. Needs `foldsNeeded` as a pure bluff */
   | {kind: 'bet'; action: Action; allIn: boolean; folds: number; winsCalled: number | null; foldsNeeded: number}
+  /** the price of a call: what it costs, and what it can win */
+  | {kind: 'price'; call: number; pot: number}
+  /** whose possible hands suit the board: -1 all theirs, 1 all yours, and within `even` of 0 both alike */
+  | {kind: 'board'; edge: number; even: number}
   /** what they can hold */
   | {kind: 'hands'; makeup: Makeup}
   /** cards still to come that complete a draw, and the chance one of them comes next, or by the river (null on the turn) */
@@ -39,9 +43,10 @@ export interface HintStep {
   /** a question a good player asks here, ending in "?" */
   question: string;
   /** what you need to know to answer it, shown with the question */
-  clue?: string;
+  clue?: string | Picture;
   /** answers to pick from; without them you think it over and turn the answer up */
   choices?: {labels: string[]; right: number};
+  /** what neither the picture nor the right choice says; empty when they say it all */
   answer: string;
   /** the answer in a word or a number, kept for the end, where the clues stand together */
   takeaway: {label: string; value: string};
@@ -70,7 +75,10 @@ export interface Exploit {
   action: Action;
   /** the opponent it is aimed at */
   seat: number;
-  text: string;
+  /** what it has done here, without its name: "folded to 7 of 9 bets" */
+  seen: string;
+  /** why that makes this play better */
+  lesson: string;
   /** dollars it gains on the balanced play against this opponent */
   gain: number;
 }
@@ -81,7 +89,7 @@ export interface Advice {
   options: OptionValue[];
   /** the top options are worth about the same */
   isCloseCall: boolean;
-  /** a short reason for `best`, without naming it */
+  /** the reason for `best` in a few words, without naming it: one line of the card, beside a picture */
   why: string;
   /** the decision in pictures, the one that explains `best` first */
   pictures: Picture[];

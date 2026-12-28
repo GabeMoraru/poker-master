@@ -138,7 +138,7 @@ try {
         T.settings.learning = 'off';
         let game = JSON.parse(JSON.stringify(T.table.game));
         while (!game.result) game = T.applyAction(game, {type: 'call'});
-        const move = {yours: {type: 'call'}, coach: {type: 'fold'}, cost: 3, good: false, facingBet: true, most: 200};
+        const move = {yours: {type: 'call'}, coach: {type: 'fold'}, good: false, big: true, facingBet: true, most: 200};
         T.table.moves = ['preflop', 'flop', 'turn', 'river', 'river'].map((street) => ({street, ...move}));
         T.table.game = game;
         T.openTable();

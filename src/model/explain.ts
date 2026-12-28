@@ -78,7 +78,6 @@ export function explainPostflop(situation: Situation): Words {
   const best = options[0];
   const facing = view.legal.callAmount > 0;
   const bets = best.action.type === 'raise';
-  const they = situation.opponents > 1 ? 'the others' : 'they';
   const strengths = strengthsOn(board);
   const average = (weights: Weights) => {
     let [sum, total] = [0, 0];
@@ -88,42 +87,40 @@ export function explainPostflop(situation: Situation): Words {
   /** above 0: your possible hands suit this board better than theirs */
   const edge = average(situation.own) - average(situation.theirs);
 
-  const why = whyBest(situation, best, they, theirs);
+  const why = whyBest(situation, best, theirs);
   const details: string[] = [];
   if (best.action.type === 'raise') details.push(whySize(situation, best, theirs, edge));
   const sizes = equalSizes(situation);
-  const passive = options.find((option) => option.action.type !== 'raise');
-  const difference = nextBest(options);
-  if (!sizes && difference) details.push(difference);
-  if (sizes) {
-    details.push(sizes);
-    if (passive && passive.expectedValue >= best.expectedValue - closeCall(situation.pot))
-      details.push(`${capital(actionName(passive))} is worth about as much.`);
-  }
+  if (sizes) details.push(sizes);
+  // every size together
+  const mixed = (['check', 'call', 'raise', 'fold'] as const).flatMap((type) => {
+    const often = options.reduce((sum, option) => sum + (option.action.type === type ? option.frequency : 0), 0);
+    const doing = {check: 'checking', call: 'calling', raise: facing ? 'raising' : 'betting', fold: 'folding'}[type];
+    return often >= 0.2 ? [`${percent(often)} ${doing}`] : [];
+  });
+  if (mixed.length > 1) details.push(`Mix it up: ${list(mixed)}.`);
   const blocker = blockerOf(situation);
   if (blocker && !why.includes(blocker)) details.push(`${capital(blocker)}.`);
-  if (holding.flushCanLose) details.push('Your flush would not be the best one: {-a higher flush beats it-}.');
+  if (holding.flushCanLose) details.push('{-A higher flush beats yours-}.');
   const onePair = holding.tier === 'top pair' || holding.tier === 'overpair';
   if (onePair && !best.allIn && situation.moneyBehind > DEEP_POTS * situation.pot)
     details.push(
-      `${dollars(situation.moneyBehind)} is left to play for in a ${dollars(situation.pot)} pot: {-one pair rarely wants all of it to go in-}.`,
+      `${dollars(situation.moneyBehind)} behind, ${dollars(situation.pot)} in the pot: {-too much to risk on one pair-}.`,
     );
   if (view.street !== 'river') {
     const spr = situation.moneyBehind / Math.max(1, situation.pot);
     if (situation.moneyBehind > 0 && spr < 1.5)
       details.push(
-        `Only ${dollars(situation.moneyBehind)} is left to play for in a ${dollars(situation.pot)} pot: one more bet decides it.`,
+        `${dollars(situation.moneyBehind)} behind, ${dollars(situation.pot)} in the pot: one more bet decides it.`,
       );
-    details.push(
-      situation.inPosition
-        ? 'You act last on every street, so you see what they do before you decide.'
-        : 'You act first on every street, so checking more hands protects you.',
-    );
+    if (!facing)
+      details.push(
+        situation.inPosition ? 'You act last: you see their move first.' : 'You act first: check more often.',
+      );
   }
-  if (situation.opponents > 1)
-    details.push(`${situation.opponents} opponents: someone has a real hand more often, so {-bluffs work less-}.`);
+  if (situation.opponents > 1) details.push(`${situation.opponents} opponents: {-bluffs work less-}.`);
 
-  const win: Picture | null =
+  const win: (Picture & {kind: 'win'}) | null =
     numbers.equity === null ? null : {kind: 'win', equity: numbers.equity, needed: numbers.potOdds};
   const hands: Picture = {kind: 'hands', makeup: theirs};
   const outs: Picture | null = holding.outs
@@ -146,12 +143,12 @@ export function explainPostflop(situation: Situation): Words {
       choices: numbers.equity === null ? undefined : percentChoices(numbers.equity, view),
       takeaway: {label: 'You win', value: percent(numbers.equity ?? 0)},
       answer: [
-        `${capital(holding.name)}${holding.draws.length ? `, plus ${list(holding.draws)}` : ''}.`,
-        ...(holding.flushCanLose ? ['{-A higher flush beats it-}.'] : []),
-        ...(outs ? [] : [standing(numbers.equity, !facing)]),
+        `${capital(holding.name)}${holding.draws.length ? `, ${list(holding.draws).replace(/^an? /, '')}` : ''}.`,
+        ...(holding.flushCanLose ? ['{-A higher one beats it-}.'] : []),
       ].join(' '),
       cards: holding.cards,
-      picture: outs ?? (facing ? undefined : (win ?? undefined)),
+      // the price comes with the next question
+      picture: outs ?? (win ? {...win, needed: null} : undefined),
     },
   ];
   if (facing) {
@@ -159,21 +156,21 @@ export function explainPostflop(situation: Situation): Words {
     const winnable = view.legal.callAmount / numbers.potOdds! - view.legal.callAmount;
     steps.push({
       question: 'How often must you win?',
-      clue: `It costs ${dollars(view.legal.callAmount)} to win ${dollars(winnable)}.`,
+      clue: {kind: 'price', call: view.legal.callAmount, pot: winnable},
       choices: percentChoices(numbers.potOdds!, view),
       takeaway: {label: 'To call, you need', value: percent(numbers.potOdds!)},
-      answer: `${dollars(view.legal.callAmount)} to win ${dollars(winnable)}: win ${percent(numbers.potOdds!)} of the time to break even.`,
+      answer: '',
       picture: win ?? undefined,
     });
     steps.push({
       question: 'What bets like that?',
       choices: likeliestChoices(theirs),
       takeaway: {label: 'Most often they have', value: GROUP_NAME[groupsBySize(theirs)[0]].toLowerCase()},
-      answer: `You beat these hands ${percent(numbers.equity ?? 0)} of the time.`,
+      answer: '',
       picture: hands,
     });
   } else {
-    const edgeSide = Math.abs(edge) < 0.025 ? 1 : edge > 0 ? 0 : 2;
+    const edgeSide = Math.abs(edge) < EDGE_EVEN ? 1 : edge > 0 ? 0 : 2;
     steps.push({
       question: 'Who does this board suit?',
       // most boards suit the same side, so which end it stands at is drawn
@@ -183,21 +180,18 @@ export function explainPostflop(situation: Situation): Words {
           : {labels: ['Them', 'Both', 'You'], right: 2 - edgeSide},
       takeaway: {label: 'The board suits', value: ['your hands', 'you both', 'their hands'][edgeSide]},
       answer: `${capital(situation.texture.name)}. ${
-        edgeSide === 1
-          ? 'It suits both of you about equally.'
-          : edgeSide === 0
-            ? '{+It suits your hands better+}, so you can bet more of them.'
-            : '{-It suits theirs better-}, so a bet needs a good reason.'
-      }`,
+        edgeSide === 1 ? '' : edgeSide === 0 ? '{+Bet more often+}.' : '{-Bet less often-}.'
+      }`.trim(),
+      picture: {kind: 'board', edge: Math.min(1, Math.max(-1, edge / EDGE_FULL)), even: EDGE_EVEN / EDGE_FULL},
       cards: view.board,
     });
     if (bet && betting)
       steps.push({
         question: situation.opponents > 1 ? 'How often do they all fold?' : 'How often do they fold?',
-        clue: `Say you ${bet.option.allIn ? 'go' : 'bet'} ${sizeName(bet.option, situation)}.`,
+        clue: `If you ${bet.option.allIn ? 'go' : 'bet'} ${sizeName(bet.option, situation)}.`,
         choices: percentChoices(bet.foldChance, view),
         takeaway: {label: 'To a bet, they fold', value: percent(bet.foldChance)},
-        answer: `${capital(sizeName(bet.option, situation))}: when called, you win ${percent(bet.equityWhenCalled ?? 0)}.`,
+        answer: '',
         picture: betting,
       });
   }
@@ -239,6 +233,9 @@ function likeliestChoices(makeup: Makeup): HintStep['choices'] {
     : {labels: shown.map((group) => GROUP_NAME[group]), right: shown.indexOf(biggest)};
 }
 
+/** how much stronger your possible hands are on average (0..1) before the board suits one side, and all the way */
+const EDGE_EVEN = 0.025;
+const EDGE_FULL = 0.125;
 /** from this many pots left to play for, one pair is a small hand for the money */
 const DEEP_POTS = 6;
 
@@ -251,21 +248,19 @@ function chancesOf(outs: number, boardCards: number): {next: number; byRiver: nu
 
 function blockerOf(s: Situation): string | null {
   const rank = flushBlocker(s.view.hole.map(idOf), s.view.board.map(idOf));
-  return rank && `your ${rank} of the flush suit rules out their best flush`;
+  return rank && `your ${rank} rules out the best flush`;
 }
 
-/** when other sizes are as good as the one picked: that the size matters little, and which they are */
+/** when other sizes are as good as the one picked: the bars show which */
 function equalSizes({options: [best, ...others], pot}: Situation): string | null {
   if (best.action.type !== 'raise') return null;
-  const equal = others
-    .filter((option) => option.expectedValue >= best.expectedValue - closeCall(pot))
-    .flatMap(({action}) => (action.type === 'raise' ? [action.to] : []))
-    .sort((a, b) => a - b);
-  if (!equal.length) return null;
-  return `The size matters little here: ${list(equal.map(dollars))} ${equal.length > 1 ? 'do' : 'does'} about as well.`;
+  const equal = others.some(
+    (option) => option.action.type === 'raise' && option.expectedValue >= best.expectedValue - closeCall(pot),
+  );
+  return equal ? 'The size matters little here.' : null;
 }
 
-function whyBest(s: Situation, best: OptionValue, they: string, theirs: Makeup): string {
+function whyBest(s: Situation, best: OptionValue, theirs: Makeup): string {
   const {numbers, holding} = s;
   const equity = numbers.equity ?? 0;
   const drawing = holding.outs >= 4 && holding.draws.length > 0;
@@ -275,48 +270,44 @@ function whyBest(s: Situation, best: OptionValue, they: string, theirs: Makeup):
       const called = numbers.equityWhenCalled ?? 0;
       const folds = numbers.foldChance ?? 0;
       const needed = numbers.foldsNeeded ?? 1;
-      if (called >= 0.5) return '{+Value+}: even the hands that call lose to you more often than not.';
-      if (drawing && s.view.street !== 'river')
-        return `{+Semi-bluff+}: some fold now, and ${holding.outs} outs can win it when ${they} call.`;
+      if (called >= 0.5) return '{+Value+}: worse hands still call.';
+      if (drawing && s.view.street !== 'river') return `{+Semi-bluff+}: some fold, ${holding.outs} outs if called.`;
       if (blocker && s.view.street === 'river') return `{+Bluff+}: ${blocker}.`;
-      if (folds >= needed && called < 0.35)
-        return `{+Bluff+}: it profits once ${percent(needed)} fold, and more than that do.`;
-      if (s.view.street === 'river') return '{+Bluff+}: this hand rarely wins by checking, but better ones can fold.';
-      if (equity < 0.4) return '{+Bluff+}: some fold now, and more give up when you bet again on later cards.';
-      return '{+Bet to protect it+}: it folds out hands that could still outdraw you.';
+      if (folds >= needed && called < 0.35) return '{+Bluff+}: enough of them fold.';
+      if (s.view.street === 'river') return '{+Bluff+}: better hands can fold.';
+      if (equity < 0.4) return '{+Bluff+}: some fold now, more later.';
+      return '{+Protection+}: hands that could catch up fold.';
     }
     case 'call': {
       const needed = numbers.potOdds ?? 0;
-      if (percent(equity) === percent(needed)) return 'Right at the price: you win about as often as you need.';
-      if (blocker && equity >= needed + 0.02) return `{+The price is right+}, and ${blocker}.`;
-      if (equity >= needed + 0.02) return '{+The price is right+}: you win more often than you need.';
-      if (drawing && s.moneyBehind > 0) return '{+Hitting wins more bets+}, and that makes up for the price.';
-      if (equity >= needed - 0.04) return 'Close: you win about as often as you need.';
-      return '{+Worth staying+}: later bets and folds make up for the price.';
+      if (percent(equity) === percent(needed)) return 'Right at the price.';
+      if (blocker && equity >= needed + 0.02) return `{+Good price+}, and ${blocker}.`;
+      if (equity >= needed + 0.02) return '{+Good price+}.';
+      if (drawing && s.moneyBehind > 0) return '{+Hitting wins more bets+} later.';
+      if (equity >= needed - 0.04) return 'Close to the price.';
+      return '{+Later bets and folds+} make up for the price.';
     }
     case 'fold': {
       const needed = numbers.potOdds ?? 0;
-      if (equity < needed && percent(equity) !== percent(needed))
-        return '{-Too expensive-}: you win less often than you need.';
-      if (s.view.street === 'river') return `Right at the price, and {-a bet this size is rarely a bluff-}.`;
-      return "The price looks fine, but {-more bets are coming-} and this hand can't stand them.";
+      if (equity < needed && percent(equity) !== percent(needed)) return '{-Too expensive-}.';
+      if (s.view.street === 'river') return '{-A bet this size is rarely a bluff-}.';
+      return 'Fair price, but {-more bets are coming-}.';
     }
     case 'check': {
       const bet = s.betInstead;
-      if (!bet) return 'Nothing to bet for here.';
+      if (!bet) return 'Nothing to bet for.';
       if (equity >= 0.7 && theirs.strong + theirs.topPair < 0.35)
         return s.view.street === 'river'
-          ? `{+Let them bluff+}: few worse hands would call, but some will bet if you check.`
-          : `{+Let them catch up+}: few hands can call now, and checking invites a bluff.`;
+          ? '{+Let them bluff+}: few worse hands call.'
+          : '{+Let them catch up+}: few hands call now.';
       if (equity >= 0.45)
         return (bet.equityWhenCalled ?? 0) >= 0.5
-          ? '{+Good enough to win by checking+}: a bet gains nothing more.'
-          : `{+Good enough to win, not to bet+}: against the hands that call you win only ${percent(bet.equityWhenCalled ?? 0)}.`;
-      if (drawing && s.view.street !== 'river')
-        return `{+Take the free card+}: ${holding.outs} outs, and no bet to pay for them.`;
+          ? '{+Wins by checking+}: a bet gains nothing.'
+          : `{+Wins by checking+}: called, you win only ${percent(bet.equityWhenCalled ?? 0)}.`;
+      if (drawing && s.view.street !== 'river') return `{+Free card+}: ${holding.outs} outs at no cost.`;
       if (bet.foldChance < bet.foldsNeeded)
-        return `{-A bluff fails-}: ${percent(bet.foldChance)} would fold, and it needs ${percent(bet.foldsNeeded)}.`;
-      return `Better hands to bluff with exist; this one keeps its chances by checking.`;
+        return `{-A bluff fails-}: ${percent(bet.foldChance)} fold, it needs ${percent(bet.foldsNeeded)}.`;
+      return '{-Not a hand to bluff with-}.';
     }
   }
 }
@@ -328,30 +319,16 @@ function whySize(s: Situation, best: OptionValue, theirs: Makeup, edge: number):
   const strong = (numbers.equityWhenCalled ?? 0) >= 0.5;
   if (best.allIn && best.action.type === 'raise')
     return s.moneyBehind <= 1.2 * s.pot
-      ? `All in: with ${dollars(s.moneyBehind)} left to play for, a smaller bet would commit you anyway.`
-      : `All in: it makes every hand short of the best face its hardest choice.`;
-  if (s.view.toMatch > 0)
-    return `${name}: enough to {+charge the hands that call+} without folding out everything worse.`;
+      ? 'All in: a smaller bet would commit you anyway.'
+      : 'All in: {+only the best hands can call easily+}.';
+  if (s.view.toMatch > 0) return `${name}: {+charges the callers+}, keeps worse hands in.`;
   if (share <= 0.45)
-    return edge > 0.025
-      ? `${name}: you hold the better cards overall, so {+a cheap bet does the job+} and risks little.`
-      : `${name}: {+weaker hands still call+}, and little on ${texture.name} needs charging.`;
+    return edge > 0.025 ? `${name}: {+a cheap bet does the job+}.` : `${name}: {+weaker hands still call+}.`;
   if (share <= 0.95)
     return s.view.street !== 'river' && (theirs.draws >= 0.12 || texture.wetness >= 0.45)
-      ? `${name}: {+draws have to pay+}${theirs.draws >= 0.05 ? `. They are ${percent(theirs.draws)} of what they can have` : ''}.`
-      : `${name}: ${strong ? '{+builds the pot+} while worse pairs still call' : 'big enough that {+middling hands fold+}'}.`;
-  return strong
-    ? `${name}, more than the pot: they have few hands that beat you, so {+make the callers pay the most+}.`
-    : `${name}, more than the pot: it tells the same story as your best hands and {+folds the most+}.`;
-}
-
-/** the next option down, in dollars */
-function nextBest(options: OptionValue[]): string | null {
-  const [best, second] = options;
-  if (!second) return null;
-  const gap = best.expectedValue - second.expectedValue;
-  if (gap < 0.05) return `${capital(actionName(second))} is worth just as much.`;
-  return `Next best: ${actionName(second)}, worth ${dollars(gap)} less on average.`;
+      ? `${name}: {+draws have to pay+}.`
+      : `${name}: ${strong ? '{+worse pairs still call+}' : '{+middling hands fold+}'}.`;
+  return strong ? `${name}: {+the callers pay the most+}.` : `${name}: {+folds the most+}.`;
 }
 
 function potShare(option: OptionValue, s: Situation): number {
@@ -372,32 +349,15 @@ const actionName = ({action, allIn}: {action: Action; allIn: boolean}) =>
     raise: action.type === 'raise' ? (allIn ? 'going all in' : `making it $${action.to}`) : '',
   })[action.type];
 
-/** `shown`: a picture beside the words has the number */
-const standing = (equity: number | null, shown: boolean) => {
-  if (equity === null) return '';
-  const much = shown ? '' : ` (${percent(equity)})`;
-  if (equity >= 0.75) return `{+Well ahead+} of what they can have${much}.`;
-  if (equity >= 0.55) return `{+Ahead+} more often than not${much}.`;
-  return equity >= 0.4 ? `About even with what they can have${much}.` : `{-Behind-} most of what they can have${much}.`;
-};
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export const list = (items: string[]) =>
   items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
 /** what a costly move gives up, for "Sure?" */
-export function explainCost(view: PlayerView, action: Action, advice: Advice, cost: number): string {
-  const {numbers} = advice;
-  const loses = `costs about {-${dollars(cost)}-} on average`;
-  if (action.type === 'fold')
-    return numbers.equity !== null && numbers.potOdds !== null
-      ? `You win about ${percent(numbers.equity)} and only need ${percent(numbers.potOdds)}: folding ${loses}.`
-      : `This hand is good enough to play: folding ${loses}.`;
-  if (action.type === 'call')
-    return numbers.equity !== null && numbers.potOdds !== null && advice.best.type === 'fold'
-      ? `You need ${percent(numbers.potOdds)} and win about ${percent(numbers.equity)}: calling ${loses}.`
-      : `Calling ${loses} next to the coach's play.`;
-  if (action.type === 'check') return `Checking misses value here: it ${loses}.`;
-  if (advice.best.type === 'raise' && action.type === 'raise')
-    return `${action.to > advice.best.to ? 'That is too big' : 'That is too small'} here: it ${loses}.`;
-  return `${view.toMatch ? 'Raising' : 'Betting'} this hand ${loses}.`;
+export function explainCost(action: Action, advice: Advice, cost: number): string {
+  const what =
+    action.type === 'raise' && advice.best.type === 'raise'
+      ? `Too ${action.to > advice.best.to ? 'big' : 'small'}: it`
+      : {fold: 'Folding', check: 'Checking', call: 'Calling', raise: 'This'}[action.type];
+  return `${what} gives up about {-${dollars(cost)}-} on average.`;
 }

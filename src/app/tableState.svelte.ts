@@ -15,9 +15,9 @@ export interface ReviewedMove {
   street: Street;
   yours: Action;
   coach: Action;
-  /** dollars it gave up on average */
-  cost: number;
   good: boolean;
+  /** not good, and by enough for a "Sure?" */
+  big: boolean;
   /** a bet was already out, and the most you could put in: how the moves are worded */
   facingBet: boolean;
   most: number;

@@ -95,15 +95,10 @@ function playHand(seed) {
             'the pick is worth less than another option',
             a.options.map((o) => `${o.action.type}${o.action.to ?? ''} $${o.expectedValue.toFixed(1)}`).join(', '),
           );
-        // before the flop, `numbers.equity` is against the raiser alone, so it says little once others are in too
+        // before the flop, `numbers.equity` says little once others are in too
         const against = view.seats.filter(
           (s, i) => i !== seat && !s.folded && view.log.some((move) => move.seat === i),
         ).length;
-        if (state.street === 'preflop' && potOdds !== null && against > 1 && /would win about/.test(all))
-          report(
-            'words: win chance ignores the callers',
-            a.details.find((line) => /would win about/.test(line)),
-          );
         if (
           a.best.type === 'fold' &&
           eq !== null &&
@@ -167,19 +162,13 @@ function playHand(seed) {
         const [win, need] = [eq, potOdds].map((share) => Math.round((share ?? 0) * 100));
         if (/Too expensive/.test(a.why) && view.board.length && win >= need)
           report('words: "too expensive" beside a bar that is not', `${a.why} ${win}% for ${need}%`);
-        if (/more often than you need|price looks fine/.test(a.why) && win < need)
+        if (/Good price|Fair price/.test(a.why) && win < need)
           report('words: a fine price beside a bar that is not', `${a.why} ${win}% for ${need}%`);
-        if (view.board.length === 5 && /draws have to pay|protect it|outdraw|catch up|more bets are coming/.test(all))
+        if (view.board.length === 5 && /draws have to pay|Protection|catch up|more bets are coming/.test(all))
           report(
             'words: talks about future cards on the river',
-            all.match(/[^.]*(draws have to pay|protect it|outdraw|catch up|more bets are coming)[^.]*/)[0],
+            all.match(/[^.]*(draws have to pay|Protection|catch up|more bets are coming)[^.]*/)[0],
           );
-        if (a.best.type === 'raise' && /so check more/.test(all) && !a.isCloseCall)
-          report('words: says check more, then bets', a.why);
-        if (a.best.type === 'check' && /betting is easier/.test(all) && !a.isCloseCall)
-          report('words: says betting is easier, then checks', a.why);
-        if (potOdds !== null && eq !== null && eq < 0.35 && /You beat that \{\+/.test(all))
-          report('words: a losing share printed as good news', all.match(/You beat that[^.]*/)[0]);
         if (
           a.best.type === 'raise' &&
           a.numbers.equityWhenCalled !== null &&
@@ -187,12 +176,10 @@ function playHand(seed) {
           a.numbers.equityWhenCalled < 0.5
         )
           report('words: value reason for a bluff', a.why);
-        if (/smaller pair/.test(all) && eq !== null && eq < 0.35 && /pair, |pocket /.test(a.steps[0]?.answer ?? ''))
-          report(
-            'words: "a smaller pair" that beats yours',
-            `${a.steps[0].answer} ${a.details.find((d) => /can have/.test(d)) ?? ''}`,
-          );
-        if (/protect it/.test(a.why) && eq < 0.35)
+        // one line of the card, two on the smallest iPhone
+        const longest = a.why.replace(/\{[+-]|[+-]\}/g, '');
+        if (longest.length > 70) report('words: too long for the card', longest);
+        if (/Protection/.test(a.why) && eq < 0.35)
           report('words: protects a hand that is far behind', `${(eq * 100).toFixed(0)}% equity, ${a.why}`);
         // Habits: the reason must match the play it argues for.
         const reads = noReads(players);
@@ -206,10 +193,10 @@ function playHand(seed) {
         } catch (x) {
           report('crash', `with reads: ${x.message}`);
         }
-        if (e && /bluff more/.test(e.text) && e.action.type !== 'raise')
-          report('words: habit says bluff more, play is not a bet', `${JSON.stringify(e.action)} ${e.text}`);
-        if (e && /skip the bluffs/.test(e.text) && e.action.type === 'raise' && a.numbers.equity < 0.4)
-          report('words: habit says skip bluffs, play is a bluff', `${JSON.stringify(e.action)} ${e.text}`);
+        if (e && /bluff more/.test(e.lesson) && e.action.type !== 'raise')
+          report('words: habit says bluff more, play is not a bet', `${JSON.stringify(e.action)} ${e.lesson}`);
+        if (e && /skip the bluffs/.test(e.lesson) && e.action.type === 'raise' && a.numbers.equity < 0.4)
+          report('words: habit says skip bluffs, play is a bluff', `${JSON.stringify(e.action)} ${e.lesson}`);
       }
     }
     const roll = dice();

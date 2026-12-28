@@ -9,8 +9,8 @@ scope.
   Easy, Medium or Hard, most with a habit of their own to notice. On Easy and Medium they play like a live $1/$2 table: many limps and calls, few raises. **Show all hands** in the menu turns everyone's cards over after each hand.
 - **Learn:** tap the neon sign to switch the coach. **Hints** asks the questions a good player asks, one at a time:
   you tap an answer, see why, then add the clues up and find the move yourself. It stops a costly move with a "Sure?". **Optimal** shows the best move and size, a picture of why (the
-  chart of starting hands, your chance to win against the price, what a bet leads to), how often balanced play makes each move
-  and what each costs. **Full breakdown** has the numbers behind it.
+  chart of starting hands, your chance to win against the price, what a bet leads to) and what each move wins on
+  average. **Full breakdown** has the numbers behind it.
 - **Real chips and sounds:** bets, the pot and your stack are drawn in $1, $5, $25 and $100 chips; the dealer burns a card
   before each street. Cards, chips and a knock for a check are heard (**Sound** in the menu; silent mode mutes them).
 - **Fair:** bots and coach decide from what their seat can see (`src/model/view.ts`), never from hidden cards.
