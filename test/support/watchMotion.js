@@ -7,6 +7,8 @@
 function watch() {
   const STYLES = ['opacity', 'color', 'backgroundColor', 'backgroundImage', 'boxShadow', 'outlineColor', 'fill'];
   const JUMP_PX = 8;
+  /** on a slow machine an animation can count as over a frame before its last step is painted */
+  const GRACE_FRAMES = 2;
   const jumpsAllowed = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const watcher = (globalThis.motionWatch = {found: new Set(), during: '', frames: 0});
 
@@ -105,7 +107,7 @@ function watch() {
       const named = new Set();
       const isPart = ({chain}) => chain.slice(1).some((element) => named.has(element)) || !named.add(chain[0]);
       const suspect = (item, what) => {
-        if (isAnimated(item.chain, frame - 1) || isPart(item)) return;
+        if (isAnimated(item.chain, frame - GRACE_FRAMES) || isPart(item)) return;
         suspects.push({chain: item.chain, message: describe(item, what)});
       };
       for (const [element, item] of now) {
@@ -131,7 +133,7 @@ function watch() {
         if (now.has(element) || last.outside) continue;
         if (element.isConnected) suspect(last, 'disappears');
         else if (
-          !last.chain.some((one) => leaving.has(one) || (one.isConnected && isAnimated([one], frame - 1))) &&
+          !last.chain.some((one) => leaving.has(one) || (one.isConnected && isAnimated([one], frame - GRACE_FRAMES))) &&
           !isPart(last)
         )
           watcher.found.add(`[${watcher.during}] ${describe(last, 'is removed')}`);

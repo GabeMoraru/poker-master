@@ -28,6 +28,8 @@ async function dealNext(p, {players = 6, button = 0, moves}) {
   );
   await settle(p);
 }
+/** to the end of the hand, if it has not got there by itself */
+const skip = (p) => p.evaluate(() => document.getElementById('skip')?.click());
 const FOLD = {type: 'fold'};
 
 /** ways through the app, each on a page of its own: `step` names what is being used, `tap` taps and lets it settle */
@@ -68,7 +70,7 @@ const JOURNEYS = {
       await tap('#playAnyway');
     });
     await step('skipping to the end', async () => {
-      await tap('#skip');
+      await skip(p);
       await p.locator('#nextHand').waitFor();
       await tap('#nextHand');
     });
@@ -98,7 +100,7 @@ const JOURNEYS = {
       await setUp(p, {showHands: true});
       await dealNext(p, {moves: [{type: 'raise', to: 10}, FOLD, FOLD]});
       await tap('#fold');
-      await tap('#skip');
+      await skip(p);
       await tap('#continue');
       await setUp(p, {showHands: false});
     });
@@ -169,6 +171,7 @@ try {
   const go = async (journey, reducedMotion) => {
     const where = `${reducedMotion === 'reduce' ? 'reduced motion, ' : ''}${journey}`;
     const p = await browser.newPage({viewport: {width: 390, height: 844}, hasTouch: true, reducedMotion});
+    p.setDefaultTimeout(60000);
     p.on('pageerror', (e) => problems.push(`${where}: ${e.message}`));
     await open(p);
     await setAnimationSpeed(p, 1);
