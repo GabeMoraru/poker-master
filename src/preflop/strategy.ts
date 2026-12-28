@@ -1,15 +1,14 @@
 /* Looks up the solved play for a preflop situation, and stretches it to raise sizes and lines that were not solved. */
 import {roundToChips} from '../model/chips.ts';
-import {EQUITY, FREQ, META, VALUES} from './data.ts';
+import {FREQ, META, VALUES} from './data.ts';
+import {bytes, combos, equityAgainst, equityAgainstAll, HANDS} from './equity.ts';
+import {ALL_IN_OR_FOLD, allInOrFold} from './short.ts';
 import {keyOf, situation, type PreflopAction, type Situation} from './spot.ts';
 
-export const HANDS = 169;
 export type Source = 'solved' | 'adjusted' | 'estimated';
 
-const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const freq = bytes(FREQ);
 const values = bytes(VALUES);
-const equityBytes = bytes(EQUITY);
 
 interface Entry {
   row: number;
@@ -25,34 +24,6 @@ const table = new Map<string, Entry>(
     return [key, {row, bet: Number(bet), pot: Number(pot), to: Number(to), rare: rare === '1'}];
   }),
 );
-
-export const combos = (hand: number) => {
-  const row = Math.floor(hand / 13);
-  return row === hand % 13 ? 6 : hand % 13 > row ? 4 : 12;
-};
-
-/** all-in equity of one hand class against another */
-export function equityOf(a: number, b: number): number {
-  if (a === b) return 0.5;
-  return a > b ? equityBytes[(a * (a - 1)) / 2 + b] / 255 : 1 - equityBytes[(b * (b - 1)) / 2 + a] / 255;
-}
-
-/** all-in equity against a weighted range */
-export function equityAgainst(hand: number, range: Float32Array): number {
-  let won = 0;
-  let total = 0;
-  for (let k = 0; k < HANDS; k++) {
-    const weight = range[k] * combos(k);
-    won += weight * equityOf(hand, k);
-    total += weight;
-  }
-  return total ? won / total : 0.5;
-}
-
-/** all-in equity against several ranges at once, from the odds against each; within about 3 points of dealing it out */
-export function equityAgainstAll(hand: number, ranges: Float32Array[]): number {
-  return 1 / (1 + ranges.reduce((odds, range) => odds + 1 / equityAgainst(hand, range) - 1, 0));
-}
 
 /** the others who are in the pot, the last raiser first; blinds yet to act are not counted */
 export function opponentsIn(s: Situation): number[] {
@@ -203,6 +174,32 @@ function estimate(s: Situation, stacks: number[], actions: PreflopAction[]): Str
   return {...out, source: 'estimated', key: null, raiseTo};
 }
 
+/** big blinds below which play for 100 of them is only a rough guide, and the coach's card says so */
+export const SHORT = 40;
+/** too few chips to raise and fold later: all in, unless a call or a check is worth more */
+function short(s: Situation, stacks: number[], actions: PreflopAction[]): Strategy {
+  const firstIn = !s.raisers.length && !s.limpers.length;
+  const others = s.live.flatMap((live, seat) => (live && seat !== s.seat ? [seat] : []));
+  const allIn = allInOrFold(
+    s,
+    stacks,
+    others.map((seat) => ({seat, range: s.acted[seat] ? rangeOf(s.players, stacks, actions, seat) : everything})),
+  );
+  const out = estimate(s, stacks, actions);
+  for (let k = 0; k < HANDS; k++) {
+    const raise = (out.raiseValue[k] = allIn[k]);
+    // calling the blind with nobody in leaves the same choice for later, against more players
+    if (firstIn) out.passiveValue[k] = Math.min(-0.1, raise);
+    const best = Math.max(0, out.passiveValue[k], raise);
+    const weights = [0, out.passiveValue[k], raise].map((value) => Math.exp((value - best) / 0.02));
+    const sum = weights[0] + weights[1] + weights[2];
+    out.fold[k] = weights[0] / sum;
+    out.passive[k] = weights[1] / sum;
+    out.raise[k] = weights[2] / sum;
+  }
+  return {...out, source: firstIn ? 'solved' : 'estimated', raiseTo: stacks[s.seat]};
+}
+
 // each range asks for the strategies behind every earlier action, so one hand looks up the same few again and again
 const recent = new Map<string, Strategy>();
 export function strategyFor(players: number, seat: number, stacks: number[], actions: PreflopAction[]): Strategy {
@@ -233,6 +230,7 @@ function capped(play: Strategy, s: Situation, stacks: number[]): Strategy {
 
 function compute(players: number, seat: number, stacks: number[], actions: PreflopAction[]): Strategy {
   const s = situation(players, seat, stacks, actions);
+  if (!s.jam && stacks[seat] <= ALL_IN_OR_FOLD && s.bet < stacks[seat]) return short(s, stacks, actions);
   const key = keyOf(s);
   // after a small open some lines exist that a normal one never reaches: its 4-bet is already all in
   const small = s.sizes[0] < 4 ? '-' : '';
@@ -280,8 +278,12 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
   const lastRaise = bet - (s.sizes.at(-2) ?? 1);
   const stack = stacks[seat];
   to = chips(to, bet + Math.max(1, lastRaise));
-  if (to > 0.4 * stack) to = stack;
   if (entry.to === 0 || s.jam || bet >= stack) to = 0;
+  if (to > 0.4 * stack) {
+    // a raise that is all in only because the stacks are short is worth something else than the one solved
+    if (stack <= SHORT) return short(s, stacks, actions);
+    to = stack;
+  }
   if (stacks.some((x, i) => s.live[i] && Math.abs(x - 100) > 15)) source = 'estimated';
   // pots with three or four players are played out too coarsely to call solved
   if (s.callers.length > 1) source = 'estimated';

@@ -1,7 +1,8 @@
 /* Bridges the preflop strategy (src/preflop: amounts in big blinds, seats in acting order) to the game's view: the
    coach's advice in dollars with its hints, the hands each seat can hold, and the reply to a raiser's habits. Pure. */
 import {advisePreflop, preflopRange, type PreflopSpot} from '../preflop/index.ts';
-import {combos, equityAgainst, strategyFor} from '../preflop/strategy.ts';
+import {combos, equityAgainst} from '../preflop/equity.ts';
+import {strategyFor} from '../preflop/strategy.ts';
 import {
   closeCall,
   sameAction,

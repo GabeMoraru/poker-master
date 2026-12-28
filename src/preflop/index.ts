@@ -1,8 +1,9 @@
 /* The coach before the flop: what balanced play does with a hand, what each choice is worth and why, for 2 to 9 seats.
    The numbers come from tools/preflop-solver, which plays the whole game against itself; see its README for limits. */
+import {equityAgainst, equityAgainstAll} from './equity.ts';
 import {explain} from './reasons.ts';
 import {situation, type PreflopSpot} from './spot.ts';
-import {equityAgainst, equityAgainstAll, opponentsIn, rangeOf, strategyFor, type Source} from './strategy.ts';
+import {opponentsIn, rangeOf, strategyFor, type Source} from './strategy.ts';
 
 export type {PreflopAction, PreflopSpot} from './spot.ts';
 

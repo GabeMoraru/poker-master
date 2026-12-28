@@ -2,7 +2,8 @@
 // Run: node tests/coach-check/check-preflop.mjs
 import process from 'node:process';
 import {advisePreflop} from '../../src/preflop/index.ts';
-import {combos, strategyFor} from '../../src/preflop/strategy.ts';
+import {combos} from '../../src/preflop/equity.ts';
+import {strategyFor} from '../../src/preflop/strategy.ts';
 
 const RANKS = 'AKQJT98765432';
 const at = (high, low, suited) => (suited ? high * 13 + low : low * 13 + high);

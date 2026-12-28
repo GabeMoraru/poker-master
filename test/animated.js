@@ -161,6 +161,19 @@ const JOURNEYS = {
       await settle(p);
       await tap('#closeSheet');
     });
+    await step('a hand that ends while the notes are open', async () => {
+      await p.evaluate(() => {
+        T.table.reads = T.noReads(2);
+        T.openSheet('notes');
+      });
+      await settle(p);
+      for (let i = 0; i < 2; i++) {
+        await dealNext(p, {players: 2, button: 1, moves: [FOLD]});
+        await waitFor(p, () => T.table.tabShown);
+        await settle(p);
+      }
+      await tap('#closeSheet');
+    });
     await step('the menu', async () => {
       await tap('#menu');
       for (const option of await p.locator('#sheet .choice button').all()) {
