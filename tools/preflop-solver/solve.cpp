@@ -2,7 +2,7 @@
 // against the others, before AND after the flop, with Monte Carlo counterfactual regret
 // minimisation (external sampling). After the flop, hands are grouped into 200 strength buckets
 // per street and a few bet sizes. No rake, no ante, equal stacks. See README.md.
-//   solve tables.bin out.bin players millions-of-deals [open=2.5] [mode=normal|limp|nolimp] [threads=all] [seed=1]
+//   solve tables.bin out.bin players millions-of-deals [open=2.5] [mode=normal|limp|nolimp] [threads=all] [seed=1] [stack=100]
 #include "cards.h"
 // Hands of equal strength against random cards play differently later on (tens want to win a small pot, aces a big one):
 // AA to 77 one group of buckets each, 66 to 22 one together, AK and AQ one each, all others one.
@@ -210,8 +210,8 @@ static void show(const string& hist) {
     printf("  %-34s seat%d ", hist.c_str(), n.who); for (int a = 0; a < n.nact; a++) printf(" %g:%.1f%%", n.to[a], 100 * f[a] / W); printf("\n"); }
 }
 int main(int argc, char** argv) {
-  if (argc < 5) { puts("solve tables.bin out.bin players millions-of-deals [open] [normal|limp|nolimp] [threads] [seed]"); return 1; }
-  N = atoi(argv[3]); double millions = atof(argv[4]); const time_t began = time(0); if (argc > 5) OPEN = atof(argv[5]); string mode = argc > 6 ? argv[6] : "normal"; LIMP = mode == "limp"; NOLIMP = mode == "nolimp"; int threads = argc > 7 ? atoi(argv[7]) : thread::hardware_concurrency(), seed = argc > 8 ? atoi(argv[8]) : 1;
+  if (argc < 5) { puts("solve tables.bin out.bin players millions-of-deals [open] [normal|limp|nolimp] [threads] [seed] [stack]"); return 1; }
+  N = atoi(argv[3]); double millions = atof(argv[4]); const time_t began = time(0); if (argc > 5) OPEN = atof(argv[5]); string mode = argc > 6 ? argv[6] : "normal"; LIMP = mode == "limp"; NOLIMP = mode == "nolimp"; int threads = argc > 7 ? atoi(argv[7]) : thread::hardware_concurrency(), seed = argc > 8 ? atoi(argv[8]) : 1; if (argc > 9) STACK = atof(argv[9]);
   for (int k = 0; k < 169; k++) { int r = k / 13, c = k % 13; GROUP[k] = r == c ? min(9, r + 1) : min(r, c) == 0 && max(r, c) == 1 ? 10 : min(r, c) == 0 && max(r, c) == 2 ? 11 : 0; }
   initCards(); loadTables(T, argv[1], 300000, threads);
   // A loose-passive limper: most playable hands, but the best ones usually raise.

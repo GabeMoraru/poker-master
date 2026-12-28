@@ -2,7 +2,7 @@
 import type {PreflopOption} from './index.ts';
 import type {Situation} from './spot.ts';
 import {ALL_IN_OR_FOLD} from './short.ts';
-import {SHORT} from './strategy.ts';
+import {depthFor, isSolvedStack} from './strategy.ts';
 
 interface Facts {
   s: Situation;
@@ -145,7 +145,6 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
   const solvedShort = stack <= ALL_IN_OR_FOLD && rank === 0 && !s.limpers.length;
   if (solvedShort)
     reason = pick.type === 'raise' ? 'All in or fold: {+strong enough+}.' : 'All in or fold: {-too weak-}.';
-  else if (stack < SHORT && !s.jam) reason += ' {-Rough guide-}: short stacks.';
 
   const details: string[] = [];
   const second = options.filter((option) => option !== pick).sort((a, b) => b.freq - a.freq)[0];
@@ -179,8 +178,8 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
     details.push('You act first after the flop: {-harder to win-}.');
   if (rank === 0 && !s.limpers.length && pick.type === 'raise' && options.some((option) => option.type === 'call'))
     details.push('Raise, not limp: a limp cannot win the blinds at once.');
-  if (stack > ALL_IN_OR_FOLD && (stack < 85 || stack > 115))
-    details.push('Worked out for stacks of 100 big blinds: a guide at yours.');
+  if (stack > ALL_IN_OR_FOLD && !isSolvedStack(stack))
+    details.push(`Worked out for stacks of ${depthFor(stack)} big blinds: a guide at yours.`);
   return {label, reason, details};
 }
 const order = (seat: number, players: number) => (players === 2 ? 1 - seat : (seat + 2) % players);
