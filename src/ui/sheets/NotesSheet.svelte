@@ -5,7 +5,8 @@
   import {percent} from '../../model/explain.ts';
   import {ui} from '../../app/ui.svelte.ts';
   import {tendencyOf} from '../../model/reads.ts';
-  import {reveal} from '../motion.ts';
+  import {pulse, reveal} from '../motion.ts';
+  import Swap from '../parts/Swap.svelte';
 
   const players = $derived(
     table.reads.slice(1).map((read, i) => ({name: nameOf(i + 1), read, tendency: tendencyOf(read)})),
@@ -18,42 +19,49 @@
   const share = (times: number, chances: number) => (chances ? percent(times / chances) : '–');
 </script>
 
-{#if !handsSeen}
-  <p class="legend">Nothing yet. Play a hand and the coach starts counting what each player does.</p>
-{:else}
-  <ul {@attach reveal}>
-    {#each players as { name, read, tendency }, i (name)}
-      <li {@attach showIfTapped(i + 1)}>
-        <h3>{name}</h3>
-        <dl>
-          <div>
-            <dt>Plays</dt>
-            <dd>{share(read.playedHands, read.hands)}</dd>
-          </div>
-          <div>
-            <dt>Raises</dt>
-            <dd>{share(read.raisedHands, read.hands)}</dd>
-          </div>
-          <div>
-            <dt>Bets</dt>
-            <dd>{share(read.bet, read.couldBet)}</dd>
-          </div>
-          <div>
-            <dt>Folds to a bet</dt>
-            <dd>{share(read.foldedToBet, read.facedBet)}</dd>
-          </div>
-        </dl>
-        <p>
-          {#if tendency}{tendency.habit}{:else}Nothing stands out yet.{/if}
-        </p>
-      </li>
-    {/each}
-  </ul>
-  <p class="legend">
-    Plays and raises: share of hands before the flop. Bets and folds: after it. Habits need a couple of dozen hands to
-    show.
-  </p>
-{/if}
+<!-- a hand can end while the notes are open -->
+<Swap on={!handsSeen}>
+  <div>
+    {#if !handsSeen}
+      <p class="legend">Nothing yet. Play a hand and the coach starts counting what each player does.</p>
+    {:else}
+      <ul {@attach reveal}>
+        {#each players as { name, read, tendency }, i (name)}
+          <li {@attach showIfTapped(i + 1)}>
+            <h3>{name}</h3>
+            <dl>
+              <div>
+                <dt>Plays</dt>
+                <dd {@attach pulse(share(read.playedHands, read.hands))}>{share(read.playedHands, read.hands)}</dd>
+              </div>
+              <div>
+                <dt>Raises</dt>
+                <dd {@attach pulse(share(read.raisedHands, read.hands))}>{share(read.raisedHands, read.hands)}</dd>
+              </div>
+              <div>
+                <dt>Bets</dt>
+                <dd {@attach pulse(share(read.bet, read.couldBet))}>{share(read.bet, read.couldBet)}</dd>
+              </div>
+              <div>
+                <dt>Folds to a bet</dt>
+                <dd {@attach pulse(share(read.foldedToBet, read.facedBet))}>
+                  {share(read.foldedToBet, read.facedBet)}
+                </dd>
+              </div>
+            </dl>
+            <p {@attach pulse(tendency?.habit)}>
+              {#if tendency}{tendency.habit}{:else}Nothing stands out yet.{/if}
+            </p>
+          </li>
+        {/each}
+      </ul>
+      <p class="legend">
+        Plays and raises: share of hands before the flop. Bets and folds: after it. Habits need a couple of dozen hands
+        to show.
+      </p>
+    {/if}
+  </div>
+</Swap>
 
 <style>
   ul {

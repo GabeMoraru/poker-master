@@ -103,7 +103,8 @@ function watch() {
     }
     const now = look();
     for (const {chain, message} of suspects)
-      if (!isAnimated(chain, frame)) watcher.found.add(`[${watcher.during}] ${message}`);
+      // what started since that frame is noted under its number: all of it may be over by now
+      if (!isAnimated(chain, frame - 1)) watcher.found.add(`[${watcher.during}] ${message}`);
     suspects = [];
     if (before) {
       // of something and what is in it, only the outermost is worth a line
