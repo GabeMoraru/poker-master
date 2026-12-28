@@ -37,7 +37,8 @@
     <p>
       Tap the neon sign to switch it. <b>Hints</b> asks the questions a good player asks. Tap an answer, see why, then
       add it up and find the move yourself. It checks with you before a costly one. <b>Optimal</b> shows the move, a
-      picture of why, and what each move wins on average, with folding as $0. <b>Full breakdown</b> has the rest.
+      picture of why, and how often to play each move: 100% is clear, a split means mix it up. <b>Full breakdown</b> has the
+      rest.
     </p>
     <p>
       After each hand, the tab ticks your good moves and shows a better one for the rest: a slip is small, a mistake is

@@ -1,6 +1,5 @@
 <!-- App shell: the front door or the table (a View Transition slides between them), and the open sheet. -->
 <script lang="ts">
-  import {potSize} from './model/game.ts';
   import {coach} from './app/coach.svelte.ts';
   import {leaveTable, openTable, startNewGame} from './app/table.svelte.ts';
   import {HUMAN, table} from './app/tableState.svelte.ts';
@@ -67,11 +66,7 @@
       <NotesSheet />
     {:else if ui.sheet === 'breakdown' && coach.advice && table.game}
       {const you = $derived(table.game.seats[HUMAN])}
-      <BreakdownSheet
-        advice={coach.advice}
-        spot={{facingBet: table.game.toMatch > 0, most: you.stack + you.bet}}
-        pot={potSize(table.game)}
-      />
+      <BreakdownSheet advice={coach.advice} spot={{facingBet: table.game.toMatch > 0, most: you.stack + you.bet}} />
     {:else if ui.sheet === 'howTo'}
       <HowToSheet onaddtohomescreen={() => openSheet('addToHomeScreen')} />
     {:else if ui.sheet === 'addToHomeScreen'}

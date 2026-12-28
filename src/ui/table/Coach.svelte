@@ -1,8 +1,8 @@
 <!-- The coach's menu card between the felt and your moves.
      Hints: one leading question at a time. You answer it with a tap and see how you did and why; at the end your clues
      stand together, and the move is yours to find: the coach's shows only if you ask.
-     Optimal: the move as a brick headline, a picture of why (Picture.svelte), a few words, and what the best options win on
-     average. Under either, a play that punishes this opponent's habits, and the way to the full breakdown.
+     Optimal: the move as a brick headline, a picture of why (Picture.svelte), a few words, and how often to play each
+     move. Under either, a play that punishes this opponent's habits, and the way to the full breakdown.
      Also asks "Sure?" about a costly move. Pictures first: words say only what no picture here shows. -->
 <script lang="ts">
   import type {Advice} from '../../model/advice.ts';
@@ -27,7 +27,6 @@
     nudge,
     compact,
     spot,
-    pot,
     onconfirm,
     ondismiss,
     onbreakdown,
@@ -43,7 +42,6 @@
     /** a short screen: one thing at a time, the options in the breakdown only */
     compact: boolean;
     spot: Spot;
-    pot: number;
     onconfirm: () => void;
     ondismiss: () => void;
     onbreakdown: () => void;
@@ -118,7 +116,7 @@
           {/snippet}
           {#snippet bars()}
             {#if !compact && advice.options.length > 1}
-              <OptionBars options={advice.options} {spot} {pot} most={advice.exploit ? 2 : 3} chartKey={chart} />
+              <OptionBars options={advice.options} {spot} most={advice.exploit ? 2 : 3} chartKey={chart} />
             {/if}
           {/snippet}
           {#if chart && picture}

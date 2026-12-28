@@ -112,7 +112,6 @@
       nudge={table.nudge}
       {compact}
       spot={{facingBet: game.toMatch > 0, most: mostYouCanPutIn(game)}}
-      {pot}
       onconfirm={() => table.nudge && act(table.nudge.action, {confirmed: true})}
       ondismiss={dismissNudge}
       onhighlight={(cards) => (highlight = cards)}

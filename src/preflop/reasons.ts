@@ -147,11 +147,6 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
     reason = pick.type === 'raise' ? 'All in or fold: {+strong enough+}.' : 'All in or fold: {-too weak-}.';
 
   const details: string[] = [];
-  const second = options.filter((option) => option !== pick).sort((a, b) => b.freq - a.freq)[0];
-  if (second && second.freq >= 0.2)
-    details.push(
-      `Mix it up: ${percent(pick.freq)} ${verb(pick.type)} and ${percent(second.freq)} ${verb(second.type)}.`,
-    );
   if (pick.type === 'call' && rank === 1 && seat === players - 1 && !s.jam && !reason.startsWith(asset(hand)))
     details.push(`${asset(hand)}.`);
   // a small pair calls a raise for its set alone: 1 in 8.5, so that is what the call must bring back
@@ -183,5 +178,4 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
   return {label, reason, details};
 }
 const order = (seat: number, players: number) => (players === 2 ? 1 - seat : (seat + 2) % players);
-const verb = (type: string) => ({fold: 'folding', check: 'checking', call: 'calling', raise: 'raising'})[type];
 const size = (x: number) => String(Math.round(x * 10) / 10);

@@ -2,7 +2,6 @@
      points, and how sure it can be. -->
 <script lang="ts">
   import type {Advice, Picture as PictureData} from '../../model/advice.ts';
-  import {dollars} from '../../model/explain.ts';
   import {nameOf} from '../../app/tableState.svelte.ts';
   import ChalkText from '../table/ChalkText.svelte';
   import {describeAction, type Spot} from '../table/describe.ts';
@@ -11,7 +10,7 @@
   import Picture from '../table/Picture.svelte';
   import {reveal} from '../motion.ts';
 
-  let {advice, spot, pot}: {advice: Advice; spot: Spot; pot: number} = $props();
+  let {advice, spot}: {advice: Advice; spot: Spot} = $props();
 
   const [first, ...rest] = $derived(advice.pictures);
   const headingOf = (picture: PictureData) => {
@@ -59,14 +58,14 @@
       <ChalkText text={advice.why} />
     </p>
     {#if first}{@render drawn(first)}{/if}
-    <OptionBars options={advice.options} {spot} {pot} />
+    <OptionBars options={advice.options} {spot} />
   </section>
 
   {#if advice.exploit}
     <section>
       <h4>Against {nameOf(advice.exploit.seat)}</h4>
       <ul>
-        <li><b>{describeAction(advice.exploit.action, spot)}</b>: about {dollars(advice.exploit.gain)} better</li>
+        <li><b>{describeAction(advice.exploit.action, spot)}</b> works better</li>
         <li>They {advice.exploit.seen}: {advice.exploit.lesson}</li>
       </ul>
     </section>

@@ -102,13 +102,6 @@ export function explainPostflop(situation: Situation): Words {
   if (best.action.type === 'raise') details.push(whySize(situation, best, theirs, edge));
   const sizes = equalSizes(situation);
   if (sizes) details.push(sizes);
-  // every size together
-  const mixed = (['check', 'call', 'raise', 'fold'] as const).flatMap((type) => {
-    const often = options.reduce((sum, option) => sum + (option.action.type === type ? option.frequency : 0), 0);
-    const doing = {check: 'checking', call: 'calling', raise: facing ? 'raising' : 'betting', fold: 'folding'}[type];
-    return often >= 0.2 ? [`${percent(often)} ${doing}`] : [];
-  });
-  if (mixed.length > 1) details.push(`Mix it up: ${list(mixed)}.`);
   const blocker = blockerOf(situation);
   if (blocker && !why.includes(blocker)) details.push(`${capital(blocker)}.`);
   if (holding.flushCanLose) details.push('{-A higher flush beats yours-}.');
@@ -344,11 +337,13 @@ export const capital = (text: string) => text.charAt(0).toUpperCase() + text.sli
 export const list = (items: string[]) =>
   items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
-/** what a costly move gives up, for "Sure?" */
-export function explainCost(action: Action, advice: Advice, cost: number): string {
-  const what =
-    action.type === 'raise' && advice.best.type === 'raise'
-      ? `Too ${action.to > advice.best.to ? 'big' : 'small'}: it`
-      : {fold: 'Folding', check: 'Checking', call: 'Calling', raise: 'This'}[action.type];
-  return `${what} gives up about {-${dollars(cost)}-} on average.`;
+/** what is wrong with a costly move, for "Sure?"; the card draws the chances beside it where they say why */
+export function explainMistake(action: Action, advice: Advice): string {
+  // where another size is played, it is the size that is wrong, not betting
+  const size = advice.options
+    .filter((option) => option.frequency >= 0.15)
+    .flatMap((option) => (option.action.type === 'raise' ? [option.action.to] : []))[0];
+  if (action.type === 'raise' && size) return `{-Too ${action.to > size ? 'big' : 'small'}-} for this spot.`;
+  const what = {fold: 'Folding', check: 'Checking', call: 'Calling', raise: 'This'}[action.type];
+  return `${what} is {-rarely right-} here.`;
 }
