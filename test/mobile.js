@@ -212,6 +212,32 @@ try {
         await look(`${at}, "Sure?"`);
         await p.evaluate(() => T.dismissNudge());
       }
+      // only one opponent is left: everyone still in keeps their place
+      await p.evaluate(
+        ({players}) => {
+          T.leaveTable();
+          T.settings.learning = 'optimal';
+          const stacks = [9, 1000];
+          T.table.game = T.dealHand({players: 2, button: 0, stacks, chairs: [0, players - 1], tableSize: players});
+          T.openTable();
+        },
+        {players},
+      );
+      await p.waitForFunction(() => T.coach.advice, null, {timeout: 60000});
+      await look(`${players} players, two left`);
+      for (const won of [true, false]) {
+        await p.evaluate((won) => {
+          T.leaveTable();
+          const game = JSON.parse(JSON.stringify(T.table.game));
+          game.result = {net: [0, 0], pots: [], showdown: false};
+          game.seats.forEach((seat, i) => (seat.stack = (i === 0) === won ? 1800 : 0));
+          Object.assign(T.table, {game, pot: 'paid', tabShown: true, ended: true});
+          T.openTable();
+        }, won);
+        await p.locator('#gameOver').waitFor();
+        await look(`${players} players, ${won ? 'won' : 'lost'}`);
+      }
+      await p.evaluate(() => T.startNewGame(1));
       if (players === PLAYERS.at(-1))
         for (const sheet of ['menu', 'howTo', 'notes', 'breakdown']) {
           await p.evaluate((name) => T.openSheet(name), sheet);

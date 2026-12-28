@@ -56,9 +56,7 @@ export function equityAgainstAll(hand: number, ranges: Float32Array[]): number {
 
 /** the others who are in the pot, the last raiser first; blinds yet to act are not counted */
 export function opponentsIn(s: Situation): number[] {
-  const inPot = s.live.flatMap((live, seat) =>
-    live && s.acted[seat] && seat !== s.seat && s.bets[seat] >= 1 ? [seat] : [],
-  );
+  const inPot = s.live.flatMap((live, seat) => (live && s.acted[seat] && seat !== s.seat ? [seat] : []));
   const raiser = s.raisers.at(-1);
   return raiser === undefined ? inPot : [raiser, ...inPot.filter((seat) => seat !== raiser)];
 }
@@ -211,9 +209,24 @@ export function strategyFor(players: number, seat: number, stacks: number[], act
   const id = `${players}/${seat}/${stacks}/${actions.map((a) => a.seat + a.type + a.to)}`;
   let play = recent.get(id);
   if (!play) {
-    play = compute(players, seat, stacks, actions);
+    play = capped(compute(players, seat, stacks, actions), situation(players, seat, stacks, actions), stacks);
     if (recent.size > 300) recent.clear();
     recent.set(id, play);
+  }
+  return play;
+}
+
+/** values solved for deep stacks can pass what short ones hold: nothing wins more than the pot at once, or its share of
+    the pot with everyone all in */
+function capped(play: Strategy, s: Situation, stacks: number[]): Strategy {
+  const all = s.live.reduce(
+    (sum, live, i) => sum + (live && i !== s.seat ? Math.max(0, Math.min(stacks[i], stacks[s.seat]) - s.bets[i]) : 0),
+    s.pot,
+  );
+  for (let k = 0; k < HANDS; k++) {
+    const most = Math.max(s.pot, equityAgainst(k, everything) * all);
+    play.passiveValue[k] = Math.min(most, play.passiveValue[k]);
+    play.raiseValue[k] = Math.min(most, play.raiseValue[k]);
   }
   return play;
 }

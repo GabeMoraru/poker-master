@@ -41,7 +41,7 @@
 <SvgDefs />
 
 {#if table.screen === 'table' && table.game}
-  <Table />
+  <Table onhome={goHome} />
 {:else}
   <Home
     onresume={() => toTable(openTable)}

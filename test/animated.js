@@ -13,18 +13,26 @@ const CLIP_MS = 13000;
 const setUp = (p, settings) => p.evaluate((settings) => Object.assign(T.settings, settings), settings);
 const waitFor = (p, condition) => p.waitForFunction(condition, null, {timeout: 60000});
 /** the next hand, with cards of your choosing, already played up to `moves` */
-async function dealNext(p, {players = 6, button = 0, moves}) {
+async function dealNext(p, {players = 6, button = 0, moves, stacks, yours = ['AS', 'AH']}) {
   await p.evaluate(
-    async ({players, button, moves}) => {
-      const holes = {0: ['AS', 'AH'], 1: ['KD', 'KC']};
-      let game = T.dealHand({players, button, holes, board: ['2S', '7D', '9C', 'JH', '3S']});
+    async ({players, button, moves, stacks, yours}) => {
+      const holes = {0: yours, 1: ['KD', 'KC']};
+      const now = JSON.parse(JSON.stringify(T.table.game));
+      const {chairs, tableSize} = now.players === players ? now : {};
+      const board = ['2S', '7D', '9C', 'JH', '3S'];
+      let game = T.dealHand({players, button, holes, board, stacks, chairs, tableSize});
       game.handNumber = T.table.game.handNumber + 1;
+      // someone may have gone out before: a table of another size starts with new opponents
+      if (now.players !== players) {
+        T.table.reads = T.noReads(players);
+        T.table.characters = T.castCharacters(players, 'easy', 1);
+      }
       T.commit(game);
       await new Promise(requestAnimationFrame);
       for (const move of moves) game = T.applyAction(game, move);
       T.commit(game);
     },
-    {players, button, moves},
+    {players, button, moves, stacks, yours},
   );
   await settle(p);
 }
@@ -110,6 +118,34 @@ const JOURNEYS = {
         await p.evaluate(() => T.startNewGame(5));
         await settle(p);
       }
+    });
+  },
+
+  async 'the end of a game'({p, step, tap}) {
+    await setUp(p, {learning: 'off', players: 3});
+    await tap('#deal');
+    const allIn = async (hand) => {
+      await dealNext(p, hand);
+      await p.locator('#nextHand').waitFor();
+      await tap('#nextHand');
+    };
+    await step('a player goes out', async () => {
+      await allIn({players: 3, stacks: [200, 30, 200], moves: [{type: 'raise', to: 30}, {type: 'call'}, FOLD]});
+      assert.deepEqual(await p.evaluate(() => T.table.game.chairs), [0, 2], 'the one without chips is out');
+      assert.equal(await p.locator('.seat').count(), 2, 'their seat stays empty');
+    });
+    const moves = [{type: 'raise', to: 60}, {type: 'call'}];
+    await step('you win the game', async () => {
+      await allIn({players: 2, stacks: [200, 60], moves});
+      assert.equal(await p.locator('#gameOver').getAttribute('data-won'), 'true');
+      await tap('#playAgain');
+    });
+    await step('you lose the game', async () => {
+      assert.equal(await p.evaluate(() => T.table.game.players), 3, 'everyone is back for a new game');
+      await allIn({players: 2, stacks: [60, 200], moves, yours: ['QS', 'QH']});
+      assert.equal(await p.locator('#gameOver').getAttribute('data-won'), 'false');
+      await tap('#leaveGame');
+      assert.equal(await p.locator('#resume').count(), 0, 'nothing to resume');
     });
   },
 

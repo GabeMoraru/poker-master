@@ -79,7 +79,7 @@ const STYLES: Record<Exclude<Character, 'balanced'>, Style> = {
   },
 };
 /** everyone plays more hands with fewer at the table, and on Easy */
-const MORE_HANDS: Record<number, number> = {2: 4.5, 6: 1.3, 9: 1};
+const MORE_HANDS: Record<number, number> = {2: 4.5, 3: 2.6, 4: 1.9, 5: 1.55, 6: 1.3, 7: 1.2, 8: 1.1, 9: 1};
 const MORE_HANDS_ON_EASY = 1.35;
 /** habits after the flop are plainer on Easy */
 const LEAN_ON_EASY = 1.6;

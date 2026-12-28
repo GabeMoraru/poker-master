@@ -106,6 +106,9 @@ function flaw(hand: number, tight: boolean): string {
   return 'The hand makes too few strong pairs, straights or flushes';
 }
 
+/** big blinds below which play for 100 of them is only a rough guide, and the coach's card says so */
+const SHORT = 40;
+
 export function explain({s, hand, options, best, equity, rivals, lead, width, stack, source}: Facts): {
   label: string;
   reason: string;
@@ -178,6 +181,7 @@ export function explain({s, hand, options, best, equity, rivals, lead, width, st
     reason = `You win about ${percent(equity ?? 0)} of the time but need ${percent(needed)} to call an all-in.`;
   else if (setPrice) reason = `A set comes one time in eight: ${setPrice}.`;
   else reason = `${flaw(hand, tight)}${tight ? `, and ${who} has a strong range` : ''}.`;
+  if (stack < SHORT && !s.jam) reason += ' {-A rough guide-}: the stacks are short.';
 
   const details: string[] = [];
   const second = options.filter((option) => option !== pick).sort((a, b) => b.freq - a.freq)[0];

@@ -1,7 +1,7 @@
 <!-- Every seat's plate on the rail: name, chips behind; with its cards (SeatCards), its chip (SeatChip) and the dealer button.
      A tap on a plate opens the coach's notes on that player. -->
 <script lang="ts">
-  import {HUMAN, SEAT_NAMES, table} from '../../app/tableState.svelte.ts';
+  import {HUMAN, nameOf, table} from '../../app/tableState.svelte.ts';
   import type {GameState} from '../../model/game.ts';
   import {popIn, popOut, pulse} from '../motion.ts';
   import DealerButton from './DealerButton.svelte';
@@ -28,7 +28,7 @@
   const winnings = (seat: number) => (game.result ? game.result.net[seat] + game.seats[seat].total : 0);
 </script>
 
-{#each game.seats as state, seat (seat)}
+{#each game.seats as state, seat (game.chairs[seat])}
   {const spot = $derived(geometry.seats[seat])}
   <!-- a won pot counts once it has arrived -->
   {const stack = $derived(state.stack - (table.pot === 'paid' ? 0 : winnings(seat)))}
@@ -59,9 +59,9 @@
     <button
       class="plate"
       onclick={() => onseat(seat)}
-      aria-label="{SEAT_NAMES[seat]}, {money(stack)}{state.folded ? ', folded' : ''}"
+      aria-label="{nameOf(seat)}, {money(stack)}{state.folded ? ', folded' : ''}"
     >
-      <span class="name">{SEAT_NAMES[seat]}<i {@attach pulse(position)}>{position}</i></span>
+      <span class="name">{nameOf(seat)}<i {@attach pulse(position)}>{position}</i></span>
       <span class="stack" {@attach pulse(stackText)}>{stackText}</span>
     </button>
     <SeatChip {game} {geometry} {seat} winnings={winnings(seat)} />

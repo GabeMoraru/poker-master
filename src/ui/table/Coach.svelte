@@ -9,7 +9,7 @@
   import type {Card} from '../../model/cards.ts';
   import type {Action} from '../../model/game.ts';
   import type {LearningMode} from '../../app/settings.svelte.ts';
-  import {SEAT_NAMES, type Nudge} from '../../app/tableState.svelte.ts';
+  import {nameOf, type Nudge} from '../../app/tableState.svelte.ts';
   import {costlyFrom} from '../../app/yourMove.svelte.ts';
   import {chalkIn, fadeOut, reveal, rise} from '../motion.ts';
   import Swap from '../parts/Swap.svelte';
@@ -67,7 +67,7 @@
   const MOVE_NAME = {check: 'Check', call: 'Call', raise: 'Raise'} as const;
   const say = (action: Action) => describeAction(action, spot);
   /** what the card is showing: a change of subject or part wipes it and writes the new one */
-  const branch = $derived(nudge ? 'nudge' : judging ? 'judging' : (advice ?? (failed ? 'failed' : 'thinking')));
+  const branch = $derived(nudge ?? (judging ? 'judging' : (advice ?? (failed ? 'failed' : 'thinking'))));
   const part = $derived(showsPick ? 'pick' : step ? 'step' : 'clues');
   const page = $derived({branch, part});
   const showing = $derived(!!nudge || (mode !== 'off' && (!!advice || thinking || failed)));
@@ -142,7 +142,7 @@
           {/if}
           {#if advice.exploit}
             <p class="line exploit">
-              <b>Against {SEAT_NAMES[advice.exploit.seat]}: {say(advice.exploit.action)}.</b>
+              <b>Against {nameOf(advice.exploit.seat)}: {say(advice.exploit.action)}.</b>
               {#if !compact}<ChalkText text={advice.exploit.text} />{/if}
             </p>
           {/if}

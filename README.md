@@ -5,7 +5,7 @@ Learn No-Limit Hold'em against computer opponents, with an in-depth coach at you
 iPhone, run from Safari's **Add to Home Screen** icon (standalone, offline-capable). Desktop browsers work but are out of
 scope.
 
-- **Play:** a $1/$2 cash game at a table of 2, 6 or 9. Everyone buys in for $200 (100 big blinds); chips carry over between hands, and anyone below $200 tops back up. Opponents:
+- **Play:** a $1/$2 cash game at a table of 2, 6 or 9. Everyone buys in for $200 (100 big blinds); chips carry over between hands, and a player without any is out. The game ends when you run out, or everyone else does. Opponents:
   Easy, Medium or Hard, most with a habit of their own to notice. On Easy and Medium they play like a live $1/$2 table: many limps and calls, few raises. **Show all hands** in the menu turns everyone's cards over after each hand.
 - **Learn:** tap the neon sign to switch the coach. **Hints** asks the questions a good player asks, one at a time:
   you tap an answer, see why, then add the clues up and find the move yourself. It stops a costly move with a "Sure?". **Optimal** shows the best move and size, a picture of why (the

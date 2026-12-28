@@ -228,8 +228,6 @@ function suitedness(hole: readonly Card[]): string {
 /** hands before a raising habit counts, and how far off typical it must be */
 const FEWEST_HANDS = 15;
 const NOTABLE = 1.5;
-/** how often a balanced player raises before the flop, by table size (measured: tools/simulate.mjs) */
-export const TYPICAL_RAISES: Record<number, number> = {2: 0.5, 6: 0.13, 9: 0.1};
 
 /** the better reply to someone who raises far more, or far less, than balanced play does */
 function exploitRaiser(
@@ -241,7 +239,7 @@ function exploitRaiser(
   pot: number,
 ): Exploit | null {
   if (!read || read.hands < FEWEST_HANDS) return null;
-  const typical = TYPICAL_RAISES[read.players];
+  const typical = read.usualRaises / read.hands;
   const ratio = (read.raisedHands + 10 * typical) / (read.hands + 10) / typical;
   if (ratio < NOTABLE && ratio > 1 / NOTABLE) return null;
   const shift = equityAgainst(hand, resized(theirs, ratio)) - equityAgainst(hand, theirs);

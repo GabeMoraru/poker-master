@@ -1,7 +1,16 @@
 /* The flow of a hand: the bots act after a beat, streets and the showdown rest a moment, a hand ends with its tab. State
    changes go through `commit`, which saves the game and schedules whatever happens next. */
 import {castCharacters} from '../model/characters.ts';
-import {applyAction, lastMoveOfStreet, newGame, nextHand, type Action, type GameState} from '../model/game.ts';
+import {
+  applyAction,
+  gameOver,
+  lastMoveOfStreet,
+  newGame,
+  nextHand,
+  seatsWithChips,
+  type Action,
+  type GameState,
+} from '../model/game.ts';
 import {randomSeed} from '../model/random.ts';
 import {noReads, updateReads} from '../model/reads.ts';
 import {showdownOrder} from '../model/showdown.ts';
@@ -55,6 +64,7 @@ function show(game: GameState) {
   table.game = game;
   if (previous?.handNumber !== game.handNumber || !previous) {
     table.tabShown = false;
+    table.ended = false;
     table.viewingHands = false;
     table.skipping = false;
     table.moves = [];
@@ -155,9 +165,16 @@ export function startNewGame(seed = randomSeed()) {
 }
 /** done looking at everyone's cards: on to the tab */
 export const doneViewingHands = () => (table.tabShown = true);
-/** after the tab: deal the next hand */
+/** after the tab: deal the next hand to those with chips, or end the game */
 export function continueAfterHand() {
   if (!table.game?.result) return;
+  if (gameOver(table.game)) {
+    table.ended = true;
+    return;
+  }
+  const stay = seatsWithChips(table.game);
+  table.reads = stay.map((seat) => table.reads[seat]);
+  table.characters = stay.map((seat) => table.characters[seat]);
   commit(nextHand($state.snapshot(table.game) as GameState));
 }
 export function openTable() {

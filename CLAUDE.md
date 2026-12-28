@@ -15,7 +15,8 @@ In a Playwright test wait with `settle(p)` or for a state, never a fixed time: o
 ## Layers
 
 - `model/` is pure (no runes or DOM) and runs straight in Node: erasable TS only, `.ts` extensions in imports.
-  - `game.ts`: the state machine, plain JSON, saved as-is. Illegal actions throw. Seat 0 is you.
+  - `game.ts`: the state machine, plain JSON, saved as-is. Illegal actions throw. Seat 0 is you. A player out of chips gets
+    no seat in the next hand; `chairs` says where at the table (`tableSize` places) each seat sits.
   - `view.ts`: what one seat may know. Bots and coach take a `PlayerView` only: fairness is a product promise.
   - `weigh.ts` (`weigh`): what each option is worth after the flop, for coach and opponents alike, from `ranges.ts` (who
     holds what), `solver.ts` (CFR for this street) and `realize.ts` (what equity earns later; from

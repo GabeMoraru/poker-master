@@ -1,14 +1,14 @@
 <!-- The coach's notes on the table: what each opponent has shown this game, and how to play against it. Counts anyone at
      the table could keep; the coach's "Against Dale" plays come from the same ones. -->
 <script lang="ts">
-  import {SEAT_NAMES, table} from '../../app/tableState.svelte.ts';
+  import {nameOf, table} from '../../app/tableState.svelte.ts';
   import {percent} from '../../model/explain.ts';
   import {ui} from '../../app/ui.svelte.ts';
   import {tendencyOf} from '../../model/reads.ts';
   import {reveal} from '../motion.ts';
 
   const players = $derived(
-    table.reads.slice(1).map((read, i) => ({name: SEAT_NAMES[i + 1], read, tendency: tendencyOf(read)})),
+    table.reads.slice(1).map((read, i) => ({name: nameOf(i + 1), read, tendency: tendencyOf(read)})),
   );
   const handsSeen = $derived(table.reads[1]?.hands ?? 0);
   /** attachment: the notes open at the player whose plate you tapped */
