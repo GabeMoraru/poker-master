@@ -12,7 +12,7 @@ import {
   type Picture,
 } from './advice.ts';
 import {idOf, RANKS, type Card} from './cards.ts';
-import {dollars, favoriteChoices, percent, percentChoices} from './explain.ts';
+import {dollars, percent, percentChoices} from './explain.ts';
 import {BIG_BLIND, type Action} from './game.ts';
 import {CLASS_OF, fromClassWeights, handIndex, type Weights} from './hands.ts';
 import {startingStack, type PublicHand} from './ranges.ts';
@@ -131,14 +131,14 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
     const width = Math.max(0.01, share(theirs));
     steps.push({
       question: raises.length > 1 ? 'What re-raises like that?' : 'What raises like that?',
-      choices: percentChoices(width, 'Top '),
+      choices: percentChoices(width, view, 'Top '),
       takeaway: {label: 'They raise', value: `the top ${percent(width)}`},
       answer: `About the best ${percent(width)} of hands${width < 0.12 ? ': {-a tight range-}' : width > 0.35 ? ': {+a loose range+}' : ''}.`,
       picture: raisers ?? undefined,
     });
     steps.push({
-      question: 'Are you the favorite?',
-      choices: favoriteChoices(equity),
+      question: 'How often do you win?',
+      choices: percentChoices(equity, view),
       takeaway: {label: 'You win', value: percent(equity)},
       answer: `Yours is in the top ${percent(strength)} of all hands, and wins about ${percent(equity)} against ${solved.rivals > 1 ? `the ${solved.rivals} players in` : 'theirs'}.`,
       cards: view.hole,
@@ -148,7 +148,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
       steps.push({
         question: 'How often must you win?',
         clue: `It costs ${dollars(callAmount)} to win ${dollars(pot)}.`,
-        choices: percentChoices(potOdds),
+        choices: percentChoices(potOdds, view),
         takeaway: {label: 'To call, you need', value: percent(potOdds)},
         answer: `${dollars(callAmount)} to win ${dollars(pot)}: you need ${percent(potOdds)}. ${
           behind > 0
@@ -163,7 +163,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
     steps.push({
       question: 'Which hands raise here?',
       clue: toAct,
-      choices: opens < 0.005 ? undefined : percentChoices(opens, 'Top '),
+      choices: opens < 0.005 ? undefined : percentChoices(opens, view, 'Top '),
       takeaway: {label: 'This seat raises', value: `the top ${percent(opens)}`},
       answer: `${toAct} Balanced play raises about the best ${percent(opens)} of hands from this seat.`,
       // yours is not ringed yet: finding it is the next question
@@ -171,7 +171,7 @@ export function advisePreflopView(view: PlayerView, reads?: Reads): Advice {
     });
     steps.push({
       question: 'How good is your hand?',
-      choices: percentChoices(strength, 'Top '),
+      choices: percentChoices(strength, view, 'Top '),
       takeaway: {label: 'Your hand', value: `in the top ${percent(strength)}`},
       answer: `In the top ${percent(strength)} of all hands. ${suitedness(view.hole)}`,
       cards: view.hole,

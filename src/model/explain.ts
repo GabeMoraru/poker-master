@@ -16,6 +16,7 @@ import type {Action} from './game.ts';
 import {HIGH, LOW, strengthsOn, type Weights} from './hands.ts';
 import {flushBlocker, readHolding, type BoardTexture, type Holding} from './holding.ts';
 import {idOf} from './cards.ts';
+import {nextRandom} from './random.ts';
 import type {PlayerView} from './view.ts';
 
 export interface Situation {
@@ -141,8 +142,8 @@ export function explainPostflop(situation: Situation): Words {
 
   const steps: HintStep[] = [
     {
-      question: 'Are you the favorite?',
-      choices: favoriteChoices(numbers.equity),
+      question: 'How often do you win?',
+      choices: numbers.equity === null ? undefined : percentChoices(numbers.equity, view),
       takeaway: {label: 'You win', value: percent(numbers.equity ?? 0)},
       answer: [
         `${capital(holding.name)}${holding.draws.length ? `, plus ${list(holding.draws)}` : ''}.`,
@@ -159,7 +160,7 @@ export function explainPostflop(situation: Situation): Words {
     steps.push({
       question: 'How often must you win?',
       clue: `It costs ${dollars(view.legal.callAmount)} to win ${dollars(winnable)}.`,
-      choices: percentChoices(numbers.potOdds!),
+      choices: percentChoices(numbers.potOdds!, view),
       takeaway: {label: 'To call, you need', value: percent(numbers.potOdds!)},
       answer: `${dollars(view.legal.callAmount)} to win ${dollars(winnable)}: win ${percent(numbers.potOdds!)} of the time to break even.`,
       picture: win ?? undefined,
@@ -175,7 +176,11 @@ export function explainPostflop(situation: Situation): Words {
     const edgeSide = Math.abs(edge) < 0.025 ? 1 : edge > 0 ? 0 : 2;
     steps.push({
       question: 'Who does this board suit?',
-      choices: {labels: ['You', 'Both', 'Them'], right: edgeSide},
+      // most boards suit the same side, so which end it stands at is drawn
+      choices:
+        drawnFrom(view, 0) < 0.5
+          ? {labels: ['You', 'Both', 'Them'], right: edgeSide}
+          : {labels: ['Them', 'Both', 'You'], right: 2 - edgeSide},
       takeaway: {label: 'The board suits', value: ['your hands', 'you both', 'their hands'][edgeSide]},
       answer: `${capital(situation.texture.name)}. ${
         edgeSide === 1
@@ -188,12 +193,9 @@ export function explainPostflop(situation: Situation): Words {
     });
     if (bet && betting)
       steps.push({
-        question: situation.opponents > 1 ? 'If you bet, do they all fold?' : 'If you bet, do they fold?',
-        clue: `Say it is ${sizeName(bet.option, situation)}.`,
-        choices: {
-          labels: ['Rarely', 'About half', 'Usually'],
-          right: bet.foldChance < 0.35 ? 0 : bet.foldChance < 0.65 ? 1 : 2,
-        },
+        question: situation.opponents > 1 ? 'How often do they all fold?' : 'How often do they fold?',
+        clue: `Say you ${bet.option.allIn ? 'go' : 'bet'} ${sizeName(bet.option, situation)}.`,
+        choices: percentChoices(bet.foldChance, view),
         takeaway: {label: 'To a bet, they fold', value: percent(bet.foldChance)},
         answer: `${capital(sizeName(bet.option, situation))}: when called, you win ${percent(bet.equityWhenCalled ?? 0)}.`,
         picture: betting,
@@ -202,19 +204,20 @@ export function explainPostflop(situation: Situation): Words {
   return {why, pictures, details, steps};
 }
 
-/** Hints: what you can answer. The line between ahead, even and behind is `standing`'s */
-export const favoriteChoices = (equity: number | null): HintStep['choices'] =>
-  equity === null
-    ? undefined
-    : {labels: ['Favorite', 'About even', 'Underdog'], right: equity >= 0.55 ? 0 : equity >= 0.4 ? 1 : 2};
-/** the right percent among two others well off it, smallest first */
-export function percentChoices(share: number, prefix = ''): NonNullable<HintStep['choices']> {
+/** from 0 to 1, drawn from what you see: the same for the same decision */
+function drawnFrom(view: PlayerView, salt: number): number {
+  const [first, second] = view.hole.map(idOf);
+  return nextRandom(((salt * 6 + view.board.length) * 52 + first) * 52 + second)[0];
+}
+/** the right percent among two others well off it, smallest first. Its place among them is drawn, so the
+    same number does not always stand in the same place */
+export function percentChoices(share: number, view: PlayerView, prefix = ''): NonNullable<HintStep['choices']> {
   const right = Math.min(99, Math.max(1, Math.round(share * 100)));
-  const apart = right < 15 ? 6 : 12;
-  // its place among the three varies, and keeps them all between 1 and 99
-  let place = right % 3;
-  while (right - place * apart < 1) place--;
-  while (right + (2 - place) * apart > 99) place++;
+  let place = Math.floor(drawnFrom(view, right) * 3);
+  // closer together where there is little room below or above, and moved only where there is none
+  const room = () => Math.min(place ? (right - 1) / place : 99, place < 2 ? (99 - right) / (2 - place) : 99);
+  while (room() < 4) place += right < 50 ? -1 : 1;
+  const apart = Math.min(right < 15 ? 6 : 12, Math.floor(room()));
   return {labels: [0, 1, 2].map((i) => `${prefix}${right + (i - place) * apart}%`), right: place};
 }
 const GROUP_NAME: Record<keyof Makeup, string> = {
