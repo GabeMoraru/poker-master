@@ -6,7 +6,7 @@ import {botAction, castCharacters} from '../src/model/bots.ts';
 import {idOf} from '../src/model/cards.ts';
 import {explainMistake, ordered, outsChoices} from '../src/model/explain.ts';
 import {nextChips, roundToChips} from '../src/model/chips.ts';
-import {describeScore, evaluate} from '../src/model/evaluate.ts';
+import {describeScore, evaluate, handType} from '../src/model/evaluate.ts';
 import {
   applyAction,
   dealHand,
@@ -42,6 +42,7 @@ test('hands rank and split as they should', () => {
   for (let i = 1; i < best.length; i++) assert.ok(best[i - 1] > best[i], `hand ${i}`);
   assert.equal(score('AS KD QC JH TS 2C 3C'), score('AD KS QH JC TH 2D 4C'), 'equal straights split');
   assert.equal(describeScore(score('AS AH KD KC 2S 3S 4D')), 'two pair, aces and kings');
+  assert.deepEqual(best.slice(0, 3).map(handType), ['royal flush', 'straight flush', 'four of a kind']);
 });
 
 /** any legal move, wild sizes included */

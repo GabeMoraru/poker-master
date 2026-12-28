@@ -16,6 +16,7 @@
   import Board from '../table/Board.svelte';
   import Coach from '../table/Coach.svelte';
   import GameOver from '../table/GameOver.svelte';
+  import HandName from '../table/HandName.svelte';
   import Header from '../table/Header.svelte';
   import {BAR_PX, tableGeometry} from '../table/layout.ts';
   import Muck from '../table/Muck.svelte';
@@ -109,6 +110,7 @@
   <Board {game} {geometry} {highlight} {winning} />
   <Seats {game} {geometry} showHands={settings.showHands} onseat={openNotesOn} />
   <YourCards {game} {geometry} {highlight} {winning} />
+  <HandName {game} {geometry} won={winning.length > 0} />
   <YourWin winnings={game.result ? game.result.net[HUMAN] + game.seats[HUMAN].total : 0} {geometry} />
 
   <div

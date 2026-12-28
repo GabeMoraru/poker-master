@@ -62,6 +62,12 @@ function layoutProblems() {
     if (pot && meet(chip, pot)) out.push(`bet ${i} meets the pot`);
     chips.slice(i + 1).forEach((other, j) => meet(chip, other) && out.push(`bets ${i} and ${i + j + 1} meet`));
   });
+  // your hand's name reads on the felt alone: its box has a little air of its own over and under the letters
+  const name = box('#handName');
+  if (name) {
+    const letters = new DOMRect(name.x, name.y + 2, name.width, name.height - 4);
+    if ([...cards, ...plates, ...chips].some((other) => meet(letters, other))) out.push("your hand's name is covered");
+  }
   // your chips and the pot's stand clear of the rest, and so do the dealer's discards
   const props = {'your stack': '.yourStack .chips', 'the pot pile': '.pile .chips', 'a discard': '.lying .card'};
   for (const [name, selector] of Object.entries(props))
