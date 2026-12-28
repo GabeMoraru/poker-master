@@ -1,6 +1,7 @@
 /* No-limit hold'em, one hand at a time: a state machine whose states are plain JSON (saved as they are). Seats go
-   clockwise from 0 (you). Money is whole dollars. Chips carry over from hand to hand, and anyone
-   below STACK buys back up to it; `net` keeps the winnings. Illegal actions throw. Pure. */
+   clockwise from 0 (you). Money is whole dollars. Chips carry over from hand to hand. A player
+   without any is out and gets no seat in the next hand: seats are counted among those still playing, `chairs` says where
+   at the table each of them sits. Illegal actions throw. Pure. */
 import {DECK, idOf, type Card} from './cards.ts';
 import {evaluate} from './evaluate.ts';
 import {makeRandom, nextRandom, shuffled} from './random.ts';
@@ -58,7 +59,11 @@ export interface HandResult {
 }
 
 export interface GameState {
+  /** still playing */
   players: number;
+  /** where each seat sits at the table, of `tableSize` places */
+  chairs: number[];
+  tableSize: number;
   handNumber: number;
   button: number;
   seats: SeatState[];
@@ -96,6 +101,8 @@ export interface DealOptions {
   /** the board's first cards, in order */
   board?: Card[];
   stacks?: number[];
+  chairs?: number[];
+  tableSize?: number;
 }
 
 export function dealHand(options: DealOptions): GameState {
@@ -127,6 +134,8 @@ export function dealHand(options: DealOptions): GameState {
   post(bigBlindSeat(players, button), BIG_BLIND);
   const state: GameState = {
     players,
+    chairs: options.chairs ?? Array.from({length: players}, (_, seat) => seat),
+    tableSize: options.tableSize ?? players,
     handNumber: options.handNumber ?? 1,
     button,
     seats,
@@ -152,14 +161,34 @@ export function newGame(players: number, seed: number): GameState {
 }
 export function nextHand(state: GameState): GameState {
   if (!state.result) throw new Error('nextHand: the hand is not over');
+  if (gameOver(state)) throw new Error('nextHand: the game is over');
+  const {players, button} = state;
+  const stay = seatsWithChips(state);
+  // the big blind moves to the next player with chips, so nobody skips it or pays it twice; the button follows from it
+  const lastBigBlind = bigBlindSeat(players, button);
+  const nextBigBlind = Array.from({length: players}, (_, step) => (lastBigBlind + 1 + step) % players).find((seat) =>
+    stay.includes(seat),
+  )!;
+  const beforeIt = stay.length === 2 ? 1 : 2;
   return dealHand({
-    players: state.players,
-    button: (state.button + 1) % state.players,
+    players: stay.length,
+    button: (stay.indexOf(nextBigBlind) - beforeIt + stay.length) % stay.length,
+    chairs: stay.map((seat) => state.chairs[seat]),
+    tableSize: state.tableSize,
     handNumber: state.handNumber + 1,
-    net: state.net,
+    net: stay.map((seat) => state.net[seat]),
     randomState: state.randomState,
-    stacks: state.seats.map((seat) => Math.max(STACK, seat.stack)),
+    stacks: stay.map((seat) => state.seats[seat].stack),
   });
+}
+/** who can play on after a finished hand */
+export const seatsWithChips = (state: Pick<GameState, 'seats'>) =>
+  state.seats.flatMap((seat, index) => (seat.stack > 0 ? [index] : []));
+/** the game ends when you are out of chips, or everyone else is; null while it goes on */
+export function gameOver(state: Pick<GameState, 'seats' | 'result'>): 'won' | 'lost' | null {
+  if (!state.result) return null;
+  const stay = seatsWithChips(state);
+  return !stay.includes(0) ? 'lost' : stay.length === 1 ? 'won' : null;
 }
 
 function putIn(seat: SeatState, amount: number) {
@@ -277,7 +306,9 @@ function advance(state: GameState, from: number) {
     const index = (from + step) % players;
     const seat = seats[index];
     if (seat.folded || seat.stack === 0) continue;
-    const owes = seat.bet < state.toMatch;
+    // a blind all in for less than the big blind leaves nothing more to match once no one else is in
+    const most = Math.max(...live.map((other) => (other === seat ? 0 : other.bet + other.stack)));
+    const owes = seat.bet < Math.min(state.toMatch, most);
     // the last player with chips has nobody to bet into
     if (owes || (seat.actedAtRaise === null && canAct.length > 1)) {
       state.turn = index;

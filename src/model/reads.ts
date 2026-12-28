@@ -4,13 +4,13 @@ import type {GameState} from './game.ts';
 import type {Tendency} from './solver.ts';
 
 export interface SeatRead {
-  /** at the table: how often a hand is worth playing depends on it */
-  players: number;
   hands: number;
   /** hands it put money in before the flop by choice */
   playedHands: number;
   /** hands it raised before the flop */
   raisedHands: number;
+  /** ...and how many a balanced player would have raised, at tables of those sizes */
+  usualRaises: number;
   /** times it faced a bet or raise after the flop, and how often it folded */
   facedBet: number;
   foldedToBet: number;
@@ -21,15 +21,27 @@ export interface SeatRead {
   facedBetInCrowd: number;
   couldBetInCrowd: number;
 }
+/** how often a balanced player raises before the flop, by players still in the game (measured on balanced bots) */
+export const TYPICAL_RAISES: Record<number, number> = {
+  2: 0.5,
+  3: 0.19,
+  4: 0.17,
+  5: 0.15,
+  6: 0.13,
+  7: 0.12,
+  8: 0.11,
+  9: 0.1,
+};
+
 /** by seat */
 export type Reads = SeatRead[];
 
 export const noReads = (players: number): Reads =>
   Array.from({length: players}, () => ({
-    players,
     hands: 0,
     playedHands: 0,
     raisedHands: 0,
+    usualRaises: 0,
     facedBet: 0,
     foldedToBet: 0,
     couldBet: 0,
@@ -48,6 +60,7 @@ export function updateReads(reads: Reads, hand: Pick<GameState, 'log' | 'players
       hands: read.hands + 1,
       playedHands: read.playedHands + (preflop.some((a) => a.type === 'call' || a.type === 'raise') ? 1 : 0),
       raisedHands: read.raisedHands + (preflop.some((a) => a.type === 'raise') ? 1 : 0),
+      usualRaises: read.usualRaises + TYPICAL_RAISES[hand.players],
     };
     hand.log.forEach((action, i) => {
       if (action.seat !== seat || action.street === 'preflop') return;

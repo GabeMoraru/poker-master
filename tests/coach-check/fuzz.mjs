@@ -24,12 +24,15 @@ function playHand(seed) {
   let asked = 0,
     slowest = 0;
   const dice = makeDice(seed);
-  const players = [2, 6, 9][seed % 3];
-  // in half of the hands some players have won chips and sit deeper than the buy-in
+  const players = [2, 6, 9, 3, 4, 5, 7, 8][seed % 8];
+  // in half of the hands the stacks are uneven: some have lost most of their chips, some have won others'
   const luck = makeDice(seed + 1e6);
-  const stacks = Array.from({length: players}, () =>
-    seed % 2 && luck() < 0.5 ? Math.round(STACK * (1 + 4 * luck())) : STACK,
-  );
+  const uneven = luck() < 0.5;
+  const stacks = Array.from({length: players}, () => {
+    const kind = luck();
+    if (!uneven || kind < 0.3) return STACK;
+    return Math.ceil(STACK * (kind < 0.7 ? luck() ** 2 : 1 + 4 * luck()));
+  });
   let state = dealHand({players, button: Math.floor(dice() * players), randomState: seed, stacks});
   const path = [];
   while (state.turn !== null && !(preflopOnly && state.street !== 'preflop')) {
@@ -82,7 +85,9 @@ function playHand(seed) {
           if (a.best.to < min || a.best.to > max || !Number.isInteger(a.best.to))
             report('illegal size', JSON.stringify(a.best));
           const share = (a.best.to - state.toMatch) / (pot + legal.callAmount);
-          if (share > 3) report('a raise of more than three pots', `${JSON.stringify(a.best)} into $${pot}`);
+          // moving all in for up to 20 big blinds is a normal opening
+          if (share > 3 && !(a.best.to === max && max <= 40))
+            report('a raise of more than three pots', `${JSON.stringify(a.best)} into $${pot}`);
         }
         const bestValue = Math.max(...a.options.map((o) => o.expectedValue));
         if (bestValue - best.expectedValue > Math.max(1, 0.05 * pot))

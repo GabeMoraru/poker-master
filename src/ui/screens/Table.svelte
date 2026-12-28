@@ -2,10 +2,10 @@
      moves, the bar tab) is a file of its own in ui/table/. -->
 <script lang="ts">
   import type {Card} from '../../model/cards.ts';
-  import {legalActions, potSize} from '../../model/game.ts';
+  import {gameOver, legalActions, potSize} from '../../model/game.ts';
   import {coach} from '../../app/coach.svelte.ts';
   import {settings} from '../../app/settings.svelte.ts';
-  import {continueAfterHand, doneViewingHands, skipToEnd} from '../../app/table.svelte.ts';
+  import {continueAfterHand, doneViewingHands, skipToEnd, startNewGame} from '../../app/table.svelte.ts';
   import {HUMAN, mostYouCanPutIn, table, youAreIn, yourTurn} from '../../app/tableState.svelte.ts';
   import {openNotesOn, openSheet} from '../../app/ui.svelte.ts';
   import {act, dismissNudge} from '../../app/yourMove.svelte.ts';
@@ -13,12 +13,15 @@
   import BarTab from '../table/BarTab.svelte';
   import Board from '../table/Board.svelte';
   import Coach from '../table/Coach.svelte';
+  import GameOver from '../table/GameOver.svelte';
   import Header from '../table/Header.svelte';
   import {BAR_PX, tableGeometry} from '../table/layout.ts';
   import Muck from '../table/Muck.svelte';
   import Pot from '../table/Pot.svelte';
   import Seats from '../table/Seats.svelte';
   import YourCards from '../table/YourCards.svelte';
+
+  let {onhome}: {onhome: () => void} = $props();
 
   /** the table's size and safe-area insets before its first render, so nothing slides to a corrected layout */
   function measureScreenBeforeFirstRender() {
@@ -50,11 +53,14 @@
   const game = $derived(table.game!);
   // with the coach off, the table moves up to make room for the tab; nine open hands take the coach's room until then
   const roomBelow = $derived(
-    table.tabShown || (settings.learning !== 'off' && !(table.viewingHands && game.players > 6)),
+    table.tabShown || (settings.learning !== 'off' && !(table.viewingHands && game.tableSize > 6)),
   );
-  const geometry = $derived(tableGeometry(width, height, safe.top, safe.bottom, roomBelow, game.players));
+  /** the table keeps its size as players go out; their places stay empty */
+  const wholeTable = $derived(tableGeometry(width, height, safe.top, safe.bottom, roomBelow, game.tableSize));
+  const geometry = $derived({...wholeTable, seats: game.chairs.map((chair) => wholeTable.seats[chair])});
   /** the coach's room, also while its card leaves and the table already takes it */
-  const coachRoom = $derived(tableGeometry(width, height, safe.top, safe.bottom, true, game.players));
+  const coachRoom = $derived(tableGeometry(width, height, safe.top, safe.bottom, true, game.tableSize));
+  const over = $derived(gameOver(game));
   const pot = $derived(potSize(game));
   /** your winnings this game: a hand counts once its pot is paid */
   const yourWinnings = $derived(game.net[HUMAN] - (table.pot === 'paid' ? 0 : (game.result?.net[HUMAN] ?? 0)));
@@ -129,8 +135,11 @@
     />
   </div>
 
-  {#if table.tabShown && game.result}
+  {#if table.tabShown && game.result && !table.ended}
     <BarTab {game} moves={table.moves} room={height - geometry.coachTop} onnext={continueAfterHand} />
+  {/if}
+  {#if table.ended && over}
+    <GameOver {game} won={over === 'won'} onnew={() => startNewGame()} {onhome} />
   {/if}
 </div>
 

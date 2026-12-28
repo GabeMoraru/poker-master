@@ -3,7 +3,7 @@
 <script lang="ts">
   import {closeCall, type Advice, type Picture as PictureData} from '../../model/advice.ts';
   import {dollars, percent} from '../../model/explain.ts';
-  import {SEAT_NAMES} from '../../app/tableState.svelte.ts';
+  import {nameOf} from '../../app/tableState.svelte.ts';
   import {costlyFrom} from '../../app/yourMove.svelte.ts';
   import ChalkText from '../table/ChalkText.svelte';
   import {describeAction, type Spot} from '../table/describe.ts';
@@ -32,7 +32,7 @@
   const SOURCE = {
     solved: 'Solved for this exact spot, hand against hand.',
     adjusted: 'From a solved strategy, adjusted to these sizes.',
-    estimated: 'An estimate: several players or an unusual line, so treat close options as close.',
+    estimated: 'An estimate: several players, uneven stacks or an unusual line, so treat close options as close.',
   } as const;
 </script>
 
@@ -69,11 +69,11 @@
 
   {#if advice.exploit}
     <section>
-      <h4>Against {SEAT_NAMES[advice.exploit.seat]}</h4>
+      <h4>Against {nameOf(advice.exploit.seat)}</h4>
       <p>
-        <b>{describeAction(advice.exploit.action, spot)}</b> earns about {dollars(advice.exploit.gain)} more. {SEAT_NAMES[
-          advice.exploit.seat
-        ]}
+        <b>{describeAction(advice.exploit.action, spot)}</b> earns about {dollars(advice.exploit.gain)} more. {nameOf(
+          advice.exploit.seat,
+        )}
         <ChalkText text={advice.exploit.text} />
       </p>
     </section>

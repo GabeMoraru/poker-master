@@ -1,8 +1,8 @@
 // Bots play each other: how often each character enters, raises, bets and folds, and what it wins. Checks that the bots
-// have the habits they are meant to and measures the TYPICAL numbers (src/model/preflop.ts) on Hard.
+// have the habits they are meant to and measures the TYPICAL numbers (src/model/reads.ts) on Hard.
 // node tools/simulate.mjs <players> <easy|medium|hard> <hands> [seed]
 import {botAction, castCharacters} from '../src/model/bots.ts';
-import {applyAction, newGame, nextHand, potSize} from '../src/model/game.ts';
+import {applyAction, newGame, nextHand, potSize, STACK} from '../src/model/game.ts';
 import {noReads, tendencyOf, updateReads} from '../src/model/reads.ts';
 import {viewFor} from '../src/model/view.ts';
 
@@ -16,7 +16,11 @@ let slowest = 0;
 let [flops, sawFlop, limped, raisedPots, reraised, shown, allIn] = [0, 0, 0, 0, 0, 0, 0];
 const pots = [];
 for (let hand = 0; hand < Number(hands); hand++) {
-  if (hand) game = nextHand(game);
+  if (hand) {
+    // everyone starts at least at the buy-in, so all of them stay in and every number is at the same depth
+    for (const seat of game.seats) seat.stack = Math.max(STACK, seat.stack);
+    game = nextHand(game);
+  }
   while (!game.result) {
     const began = performance.now();
     const action = botAction(viewFor(game, game.turn), characters[game.turn], difficulty, game.randomState);
@@ -43,7 +47,7 @@ reads.forEach((read, seat) => {
   const sum = (total[characters[seat]] ??= {seats: 0, net: 0});
   sum.seats++;
   sum.net += game.net[seat];
-  for (const [key, value] of Object.entries(read)) if (key !== 'players') sum[key] = (sum[key] ?? 0) + value;
+  for (const [key, value] of Object.entries(read)) sum[key] = (sum[key] ?? 0) + value;
 });
 for (const [character, sum] of Object.entries(total))
   console.log(

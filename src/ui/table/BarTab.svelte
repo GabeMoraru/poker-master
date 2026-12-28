@@ -4,8 +4,8 @@
   import {evaluate, describeScore} from '../../model/evaluate.ts';
   import {idOf} from '../../model/cards.ts';
   import {dollars} from '../../model/explain.ts';
-  import type {GameState} from '../../model/game.ts';
-  import {HUMAN, SEAT_NAMES, type ReviewedMove} from '../../app/tableState.svelte.ts';
+  import {gameOver, type GameState} from '../../model/game.ts';
+  import {HUMAN, nameOf, type ReviewedMove} from '../../app/tableState.svelte.ts';
   import {arrive, EASE, screenChangeMs} from '../../lib/motion.ts';
   import {rise} from '../motion.ts';
   import {describeAction, money, signedMoney} from './describe.ts';
@@ -31,19 +31,23 @@
   /** who took the pot, and with what if the cards were shown */
   const detail = $derived.by(() => {
     const winners = [...new Set(result.pots.flatMap((pot) => pot.winners))];
-    const names = winners.map((seat) => SEAT_NAMES[seat]);
+    const names = winners.map((seat) => nameOf(seat));
     if (!result.showdown)
       return winners[0] === HUMAN ? 'Everyone else folded.' : `${names[0]} takes it. Everyone else folded.`;
     if (result.pots.some((pot) => pot.winners.join() !== result.pots[0].winners.join())) {
-      const [main, ...sides] = result.pots.map((pot) => pot.winners.map((seat) => SEAT_NAMES[seat]).join(' and '));
+      const [main, ...sides] = result.pots.map((pot) => pot.winners.map((seat) => nameOf(seat)).join(' and '));
       const one = result.pots[0].winners.length === 1 && result.pots[0].winners[0] !== HUMAN;
       return `${main} ${one ? 'takes' : 'take'} the main pot, ${[...new Set(sides)].join(' and ')} the side pot.`;
     }
     const hand = describeScore(evaluate([...game.seats[winners[0]].hole, ...game.board].map(idOf)));
     return names.length > 1
-      ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} split it.`
+      ? `${list(names)} split it.`
       : `${names[0]} ${winners[0] === HUMAN ? 'win' : 'wins'} with ${hand}.`;
   });
+  const list = (names: string[]) =>
+    names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  /** opponents this hand left without chips */
+  const out = $derived(game.seats.flatMap((seat, i) => (seat.stack || i === HUMAN ? [] : [nameOf(i)])));
   const STREET_NAME = {preflop: 'Preflop', flop: 'Flop', turn: 'Turn', river: 'River'} as const;
 
   function slideUp(node: HTMLElement) {
@@ -64,7 +68,10 @@
 <div class="tabWrap" out:rise={{y: '110%', duration: 320}}>
   <article class="tab" style:max-height="calc({room}px - var(--safe-bottom) - 14px)" {@attach slideUp} id="barTab">
     <h2 class={['headline', {ours: yours > 0}]}>{headline}</h2>
-    <p class="detail">{detail}</p>
+    <p class="detail">
+      {detail}
+      {#if out.length}{list(out)} {out.length > 1 ? 'are' : 'is'} out of chips.{/if}
+    </p>
     {#if moves.length}
       <div class="scroller">
         <table class="moves">
@@ -86,7 +93,9 @@
     {/if}
     <div class="buttons">
       <span class="total">Total {signedMoney(game.net[HUMAN])}</span>
-      <button class="coasterButton primary" id="nextHand" onclick={onnext}>Next hand</button>
+      <button class="coasterButton primary" id="nextHand" onclick={onnext}>
+        {gameOver(game) ? 'Finish' : 'Next hand'}
+      </button>
     </div>
   </article>
 </div>

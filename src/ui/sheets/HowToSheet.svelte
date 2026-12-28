@@ -25,9 +25,10 @@
   <section>
     <h3>The table</h3>
     <p>
-      No-limit hold'em with ${SMALL_BLIND} and ${BIG_BLIND} blinds. Everyone buys in for ${STACK}, a hundred big blinds.
-      Chips carry over to the next hand, and anyone below ${STACK} tops back up. All in puts in no more than someone can call.
-      Your winnings add up in the header. Pick 2, 6 or 9 players in the menu.
+      No-limit hold'em with ${SMALL_BLIND} and ${BIG_BLIND} blinds. Everyone sits down with ${STACK}, a hundred big
+      blinds. Chips carry over to the next hand. A player with none left is out, and the game ends when you are, or when
+      everyone else is. All in puts in no more than someone can call. Your winnings add up in the header. Pick 2, 6 or 9
+      players in the menu.
     </p>
   </section>
 

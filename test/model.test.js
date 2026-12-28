@@ -10,11 +10,13 @@ import {describeScore, evaluate} from '../src/model/evaluate.ts';
 import {
   applyAction,
   dealHand,
+  gameOver,
   lastMoveOfStreet,
   legalActions,
   newGame,
   nextHand,
   potSize,
+  seatsWithChips,
   STACK,
 } from '../src/model/game.ts';
 import {makeRandom} from '../src/model/random.ts';
@@ -55,6 +57,7 @@ function anyMove(state, random) {
 }
 
 test('random games keep every chip, at each table size', () => {
+  const endings = new Set();
   for (const players of [2, 6, 9]) {
     const random = makeRandom(players);
     let game = newGame(players, players);
@@ -71,17 +74,54 @@ test('random games keep every chip, at each table size', () => {
       );
       assert.equal(
         game.net.reduce((a, b) => a + b, 0),
-        0,
+        STACK * (players - game.players),
+        'those still in have won what those out lost',
       );
-      const left = game.seats.map((seat) => seat.stack);
+      if (gameOver(game)) {
+        endings.add(gameOver(game));
+        game = newGame(players, players * 1000 + hand);
+        continue;
+      }
+      const stay = seatsWithChips(game);
+      const [left, chairs] = [stay.map((seat) => game.seats[seat].stack), stay.map((seat) => game.chairs[seat])];
       game = nextHand(game);
       assert.deepEqual(
-        game.seats.map((seat) => seat.stack + seat.bet),
-        left.map((chips) => Math.max(STACK, chips)),
-        'chips carry over, topped up to the buy-in',
+        // blinds that put everyone all in end the hand at once
+        game.seats.map((seat, i) => (game.result ? seat.stack - game.result.net[i] : seat.stack + seat.bet)),
+        left,
+        'chips carry over, and nobody gets more',
       );
+      assert.deepEqual(game.chairs, chairs, 'everyone keeps their place at the table');
     }
   }
+  assert.deepEqual([...endings].sort(), ['lost', 'won']);
+});
+
+test('a player without chips is out, and the big blind moves on to the next one who has some', () => {
+  /** the hand after one where these seats end up with these chips */
+  const after = (button, stacks) => {
+    let game = dealHand({players: stacks.length, button, chairs: stacks.map((_, seat) => seat + 1)});
+    while (!game.result) game = applyAction(game, legalActions(game).canCheck ? {type: 'check'} : {type: 'fold'});
+    game.seats.forEach((seat, index) => (seat.stack = stacks[index]));
+    return gameOver(game) ?? nextHand(game);
+  };
+  const seats = ({button, chairs, seats}) => ({
+    button: chairs[button],
+    blinds: [1, 2].map((blind) => chairs[seats.findIndex((seat) => seat.bet === blind)]),
+  });
+  // button on 1, blinds from 2 and 3
+  assert.deepEqual(seats(after(0, [50, 50, 50, 50])), {button: 2, blinds: [3, 4]});
+  assert.deepEqual(seats(after(0, [50, 50, 50, 0])), {button: 2, blinds: [3, 1]}, 'the next big blind is out');
+  assert.deepEqual(seats(after(0, [50, 0, 50, 50])), {button: 1, blinds: [3, 4]}, 'the next button is out');
+  assert.deepEqual(seats(after(0, [50, 0, 50, 0])), {button: 3, blinds: [3, 1]}, 'two left: the button posts small');
+  assert.equal(after(0, [50, 0, 0, 0]), 'won');
+  assert.equal(after(0, [0, 50, 50, 50]), 'lost');
+});
+
+test('nothing is asked for beyond what the last opponent can put in', () => {
+  const game = dealHand({players: 2, button: 0, stacks: [50, 1]});
+  assert.ok(game.result, 'the big blind is all in for $1, and the small blind has matched it');
+  assert.throws(() => nextHand({...game, seats: game.seats.map((seat, i) => ({...seat, stack: i ? 0 : 51}))}));
 });
 
 test('illegal moves throw', () => {
@@ -114,14 +154,14 @@ test('advice is legal, ranked and whole on every street, at each table size', ()
     let game = newGame(players, 11 * players);
     for (let checked = 0; checked < 14;) {
       if (game.result) {
-        game = nextHand(game);
+        game = gameOver(game) ? newGame(players, 11 * players + checked + 1) : nextHand(game);
         continue;
       }
       // the coach is slow after the flop: look at some decisions only
       if (random() < 0.4) {
         checked++;
         const view = viewFor(game, game.turn);
-        const advice = advise(view, noReads(players));
+        const advice = advise(view, noReads(game.players));
         for (const {action, expectedValue, frequency} of advice.options) {
           assert.doesNotThrow(() => applyAction(game, action));
           assert.ok(Number.isFinite(expectedValue) && frequency >= 0 && frequency <= 1);
@@ -168,8 +208,7 @@ test('advice is legal, ranked and whole on every street, at each table size', ()
 test('bots always have a legal move, and each opponent of a game keeps one character', () => {
   const characters = castCharacters(6, 'easy', 5);
   assert.deepEqual(characters, castCharacters(6, 'easy', 5));
-  let game = newGame(6, 5);
-  for (let hands = 0; hands < 6; game = nextHand(game), hands++)
+  for (let hands = 0, game = newGame(6, 5); hands < 6; game = newGame(6, 6 + hands), hands++)
     while (!game.result)
       game = applyAction(game, botAction(viewFor(game, game.turn), characters[game.turn], 'easy', game.randomState));
 });
