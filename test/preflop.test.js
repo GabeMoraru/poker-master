@@ -90,6 +90,20 @@ test('short stacks go all in or fold, as widely as the known heads-up balance an
   }
 });
 
+test('any stack from $30 to $240 is close to a solved one', () => {
+  for (const stack of [15, 18, 20, 24, 28, 33, 40, 47, 50, 53, 63, 75, 84, 100, 119])
+    for (const [players, seat, actions] of [
+      [2, 0, []],
+      [6, 3, folds(3)],
+      [6, 5, [...folds(3), {seat: 3, type: 'raise', to: 5}, {seat: 4, type: 'fold', to: 0}]],
+      [6, 3, [{seat: 0, type: 'call', to: 1}, ...folds(3).slice(1)]],
+    ]) {
+      const {source, raiseTo} = strategyFor(players, seat, Array(players).fill(stack), actions);
+      assert.notEqual(source, 'estimated', `${stack} big blinds, ${players} players, seat ${seat}`);
+      assert.ok(raiseTo > 1 && raiseTo <= stack);
+    }
+});
+
 test('good suited hands and pairs call a raise that several players have called', () => {
   const crowd = [{seat: 0, type: 'raise', to: 2.5}, ...[1, 2, 3, 4].map((seat) => ({seat, type: 'call', to: 2.5}))];
   for (const hand of ['KQs', 'JTs', '88', '22']) assert.notEqual(best(spot(6, 5, hand, crowd)).type, 'fold', hand);

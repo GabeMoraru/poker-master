@@ -129,6 +129,28 @@ for (const [line, [players, hero, actions, keep]] of Object.entries(LINES)) {
     }
 }
 
+// The same with the shorter stacks: what must be played whatever the stack, and that nothing is told apart the wrong way.
+const SHORT_LINES = {
+  'button, first in': [6, 3, folds(0, 3), '66 A8s ATo KJs KQo'],
+  '9 players, first seat': [9, 0, [], 'AA KK QQ JJ AKs AKo AQs'],
+  'heads-up, button': [2, 0, [], '22 A2o K7o Q9o T8s'],
+  'big blind against a button raise to 5': [6, 5, [...folds(0, 3), raise(3, 5), fold(4)], '99 AJs AQo KQs'],
+  'big blind against a button raise to 2.5': [6, 5, [...folds(0, 3), raise(3, 2.5), fold(4)], '66 ATs AJo KQo'],
+  'button over one limper': [6, 3, [call(0, 1), fold(1), fold(2)], 'QQ 99 AKo AJs'],
+  'heads-up, big blind against a raise': [2, 1, [raise(0, 2.5)], '44 A8o KTs QJs'],
+};
+for (const stack of [12.5, 15, 18, 20, 24, 28, 33, 40, 47, 55, 63, 75])
+  for (const [line, [players, hero, actions, keep]] of Object.entries(SHORT_LINES)) {
+    const play = strategyFor(players, hero, Array(players).fill(stack), actions);
+    for (const hand of keep.split(' ')) {
+      const k = [...Array(169).keys()].find((i) => nameOf(i) === hand);
+      if (play.fold[k] > 0.5) report(`${stack} big blinds, ${line}: folds ${hand}`);
+    }
+    for (let i = 0; i < 12; i++)
+      if (play.fold[i * 14] > play.fold[(i + 1) * 14] + TOLERANCE)
+        report(`${stack} big blinds, ${line}: folds ${nameOf(i * 14)} but not ${nameOf((i + 1) * 14)}`);
+  }
+
 console.log('raising first with each pair: a bigger pair is never worth less');
 for (const players of [6, 9])
   for (let hero = 0; hero < players - 2; hero++) {

@@ -1,7 +1,7 @@
 # Preflop solver
 
-Computes the coach's preflop play for this app: no-limit hold'em, no rake, no ante, 100 big blinds. No published chart
-was copied; public figures were used only to check the result.
+Computes the coach's preflop play for this app: no-limit hold'em, no rake, no ante, stacks of 100 big blinds, and
+of 15, 20, 28, 40 and 63. No published chart was copied; public figures were used only to check the result.
 
 ## Method
 
@@ -17,7 +17,9 @@ solution covers 3 to 9. Heads-up is solved on its own.
 
 Raise sizes: a live $1/$2 table opens to $10, so 3 to 9 seats open 5 big blinds, plus one for each limper; heads-up opens
 2.5. Opens of 2.5 (3 from the small blind) at a full table and of 4.5 heads-up are solved too. 3-bet 3x in position and about 4.2x out of position plus one raise per
-caller, 4-bet 2.2x or 2.6x, then all-in.
+caller, 4-bet 2.2x or 2.6x, then all-in. A raise that takes more than 40% of the stack is all-in.
+
+With 15, 20 and 28 big blinds the first raise is 2.5: solved both ways, it wins more than 5 from almost every seat.
 
 ## Where it is approximate
 
@@ -31,7 +33,10 @@ caller, 4-bet 2.2x or 2.6x, then all-in.
 - Other opens are blended between the solved sizes (2.5 and 5; heads-up 2.5 and 4.5), or stretched by pot odds. Lines nobody solved, and
   all-ins out of the blue, are estimated from ranges and equity. The coach marks these `adjusted` and `estimated`.
 - A raise with three or more callers stretches the play solved for two, and calls there are probably a little too tight.
-- Stacks other than 100 big blinds reuse the 100-big-blind play with sizes capped, marked `estimated`.
+- A stack uses the closest solved one, with sizes capped. Within 26% it counts as solved or `adjusted`; further away (above
+  126 big blinds) it is `estimated`. With 12 big blinds or fewer the coach solves all in or fold itself
+  (`src/preflop/short.ts`). Calls of a short stack's all-in are worked out from its range, not looked up: that gives
+  within about 3% of all hands of what the solver does.
 
 ## Rebuild
 
@@ -45,9 +50,18 @@ g++ -O3 -march=native -ffast-math -std=c++17 -pthread tools/preflop-solver/solve
 for seed in 1 2 3; do /tmp/solve /tmp/tables.bin /tmp/nine$seed.jsonl 9 80 5 normal 4 $seed; done
 /tmp/solve /tmp/tables.bin /tmp/nine-limp.jsonl 9 40 5 limp
 /tmp/solve /tmp/tables.bin /tmp/nine-small.jsonl 9 40 2.5 normal
+short=
+for stack in 15 20 28 40 63; do # about two hours more
+  s=/tmp/s$stack; run() { /tmp/solve /tmp/tables.bin $s-$1.jsonl $2 $3 $4 $5 4 1 $stack; }
+  run hu 2 15 2.5 nolimp; run hu-limp 2 15 2.5 normal; run hu-big 2 10 4.5 nolimp
+  if [ $stack -ge 40 ]; then small=:S big=; else small= big=:B; fi
+  run small 9 60 2.5 normal; run big 9 60 5 normal; run limp 9 40 $([ $stack -lt 28 ] && echo 2.5 || echo 5) limp
+  short="$short 2:$s-hu.jsonl@$stack 2:$s-hu-limp.jsonl:L@$stack 2:$s-hu-big.jsonl:B@$stack 9:$s-small.jsonl$small@$stack 9:$s-big.jsonl$big@$stack 9:$s-limp.jsonl:L@$stack"
+done
 node tools/preflop-solver/pack.mjs 9:/tmp/nine1.jsonl 9:/tmp/nine2.jsonl 9:/tmp/nine3.jsonl \
   9:/tmp/nine-limp.jsonl:L 9:/tmp/nine-small.jsonl:S \
-  2:/tmp/hu.jsonl 2:/tmp/hu-limp.jsonl:L 2:/tmp/hu-big.jsonl:B
+  2:/tmp/hu.jsonl 2:/tmp/hu-limp.jsonl:L 2:/tmp/hu-big.jsonl:B \
+  $short
 ```
 
 `pack.mjs` adds up runs of the same table, which steadies rare situations such as the big blind behind a raise and two

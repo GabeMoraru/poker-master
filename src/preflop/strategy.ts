@@ -18,12 +18,23 @@ interface Entry {
   /** the solver met this situation too rarely to call it solved */
   rare: boolean;
 }
-const table = new Map<string, Entry>(
-  META.split(',').map((line, row) => {
-    const [key, bet, pot, to, rare] = line.split(' ');
-    return [key, {row, bet: Number(bet), pot: Number(pot), to: Number(to), rare: rare === '1'}];
-  }),
-);
+/** the solved situations for each stack size, in big blinds */
+const tables = new Map<number, Map<string, Entry>>();
+META.split(',').forEach((line, row) => {
+  const [name, bet, pot, to, rare] = line.split(' ');
+  const [key, depth = '100'] = name.split('/').reverse();
+  if (!tables.has(+depth)) tables.set(+depth, new Map());
+  tables.get(+depth)!.set(key, {row, bet: Number(bet), pot: Number(pot), to: Number(to), rare: rare === '1'});
+});
+const DEPTHS = [...tables.keys()];
+/** how many times one stack is the other */
+const apart = (a: number, b: number) => Math.max(a / b, b / a);
+/** the solved stack size closest to this one */
+export const depthFor = (stack: number) => DEPTHS.reduce((a, b) => (apart(b, stack) < apart(a, stack) ? b : a));
+/** close enough to a solved stack size for its play to hold */
+export const isSolvedStack = (stack: number) => apart(stack, depthFor(stack)) < 1.26;
+/** the first raise the main table of a stack size was solved for: 5 big blinds as in live games, or half that when short */
+const usualOpen = (players: number, depth: number) => (players === 2 || depth <= 28 ? 2.5 : 5);
 
 /** the others who are in the pot, the last raiser first; blinds yet to act are not counted */
 export function opponentsIn(s: Situation): number[] {
@@ -174,8 +185,6 @@ function estimate(s: Situation, stacks: number[], actions: PreflopAction[]): Str
   return {...out, source: 'estimated', key: null, raiseTo};
 }
 
-/** big blinds below which play for 100 of them is only a rough guide, and the coach's card says so */
-export const SHORT = 40;
 /** too few chips to raise and fold later: all in, unless a call or a check is worth more */
 function short(s: Situation, stacks: number[], actions: PreflopAction[]): Strategy {
   const firstIn = !s.raisers.length && !s.limpers.length;
@@ -188,8 +197,8 @@ function short(s: Situation, stacks: number[], actions: PreflopAction[]): Strate
   const out = estimate(s, stacks, actions);
   for (let k = 0; k < HANDS; k++) {
     const raise = (out.raiseValue[k] = allIn[k]);
-    // calling the blind with nobody in leaves the same choice for later, against more players
-    if (firstIn) out.passiveValue[k] = Math.min(-0.1, raise);
+    // calling just the blind leaves the same choice for later, against more players
+    if (firstIn || (!s.raisers.length && s.seat < s.players - 2)) out.passiveValue[k] = Math.min(-0.1, raise);
     const best = Math.max(0, out.passiveValue[k], raise);
     const weights = [0, out.passiveValue[k], raise].map((value) => Math.exp((value - best) / 0.02));
     const sum = weights[0] + weights[1] + weights[2];
@@ -232,16 +241,19 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
   const s = situation(players, seat, stacks, actions);
   if (!s.jam && stacks[seat] <= ALL_IN_OR_FOLD && s.bet < stacks[seat]) return short(s, stacks, actions);
   const key = keyOf(s);
-  // after a small open some lines exist that a normal one never reaches: its 4-bet is already all in
-  const small = s.sizes[0] < 4 ? '-' : '';
-  const found = key ? [...candidates(key)].find((k) => table.has(k) || table.has(k + small)) : undefined;
+  const depth = depthFor(stacks[seat]);
+  const table = tables.get(depth)!;
+  // after an unusual open some lines exist that the normal one never reaches: its next raise is already all in
+  const odd = (s.sizes[0] ?? 0) < 4 ? '-' : '+';
+  const found = key ? [...candidates(key)].find((k) => table.has(k) || table.has(k + odd)) : undefined;
   // an all-in is a different question from a normal raise: it is solved only as a fourth or fifth bet
   if (!found || (s.jam && !/^H?[Fp]/.test(found))) return estimate(s, stacks, actions);
-  const foundKey = table.has(found) ? found : found + small;
+  const foundKey = table.has(found) ? found : found + odd;
   let entry = table.get(foundKey)!;
   let solved = read(entry);
   let source: Source = entry.rare ? 'estimated' : found === key ? 'solved' : 'adjusted';
   const {bet, pot} = s;
+  const openOf = (k: string, e: Entry) => solvedOpen(k, e, usualOpen(players, depth));
   const usual = openOf(foundKey, entry);
   const otherKey = found + (s.sizes[0] < usual ? '-' : '+');
   const other = table.get(otherKey);
@@ -280,11 +292,12 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
   to = chips(to, bet + Math.max(1, lastRaise));
   if (entry.to === 0 || s.jam || bet >= stack) to = 0;
   if (to > 0.4 * stack) {
-    // a raise that is all in only because the stacks are short is worth something else than the one solved
-    if (stack <= SHORT) return short(s, stacks, actions);
-    to = stack;
+    // all in against the usual raise; a smaller one still leaves room for a normal re-raise
+    const normal = chips(bet * (4 + s.callers.length));
+    to = s.raisers.length === 1 && normal <= 0.4 * stack ? normal : stack;
   }
-  if (stacks.some((x, i) => s.live[i] && Math.abs(x - 100) > 15)) source = 'estimated';
+  if (stacks.some((x, i) => s.live[i] && !isSolvedStack(x))) source = 'estimated';
+  else if (source === 'solved' && stacks.some((x, i) => s.live[i] && apart(x, depth) > 1.05)) source = 'adjusted';
   // pots with three or four players are played out too coarsely to call solved
   if (s.callers.length > 1) source = 'estimated';
   // no play that costs clearly more than the best one survives the stretching
@@ -306,10 +319,11 @@ function compute(players: number, seat: number, stacks: number[], actions: Prefl
 const SUITED_OR_PAIR = (k: number) => k % 13 >= Math.floor(k / 13);
 const mix = (a: number, b: number, share: number) => a * (1 - share) + b * share;
 /** the first raise an entry was solved for: the bet itself, or for later raises the size of its run */
-function openOf(key: string, entry: Entry): number {
+function solvedOpen(key: string, entry: Entry, usual: number): number {
   if (/^H?v/.test(key)) return entry.bet;
-  if (key.startsWith('H')) return key.endsWith('+') ? 4.5 : 2.5;
-  return !key.endsWith('-') ? 5 : /^[tf]7/.test(key) ? 3 : 2.5;
+  if (key.startsWith('H')) return key.endsWith('+') ? 4.5 : usual;
+  const open = key.endsWith('-') ? 2.5 : key.endsWith('+') ? 5 : usual;
+  return open < 5 && /^[tf]7/.test(key) ? 3 : open;
 }
 
 /** the chance that a seat plays each hand class the way it has so far, never all zero */

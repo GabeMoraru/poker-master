@@ -27,10 +27,10 @@ In a Playwright test wait with `settle(p)` or for a state, never a fixed time: o
   - `bots.ts` (`botAction`): a character (caller, tight, wild, loose, balanced). Before the flop it plays by its cards, like
     people at a live $1/$2 table; after it, over `weigh` with fewer iterations. It never imports `coach.ts`. After a change
     run `tools/simulate.mjs`.
-  - The page itself never imports `coach.ts`, `bots.ts` or `weigh.ts` (only the worker does): they bring 720 KB of preflop
+  - The page itself never imports `coach.ts`, `bots.ts` or `weigh.ts` (only the worker does): they bring 2.5 MB of preflop
     strategy with them. What both need is in `advice.ts` and `characters.ts`.
-- `src/preflop/data.ts` is generated: never edit it by hand; see `tools/preflop-solver/`. It fits this game only (100 big
-  blinds, no ante, no rake).
+- `src/preflop/data.ts` is generated: never edit it by hand; see `tools/preflop-solver/`. It fits this game only (no
+  ante, no rake), for stacks of 15, 20, 28, 40, 63 and 100 big blinds.
 - `app/`: `tableState` holds the game in progress, `table` the flow of a hand (everything goes through `commit`), `pace` its
   timing (`pace.scale` shrinks beats in tests), `coach` the coach's answer, `yourMove` judging and playing your move. The
   coach and bots think in a worker (`thinker.worker.ts`). `app/` never imports `ui/`.
