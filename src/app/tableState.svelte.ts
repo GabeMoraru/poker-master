@@ -99,5 +99,7 @@ export const nameOf = (seat: number) => CHAIR_NAMES[table.game?.chairs[seat] ?? 
 /** going all in: your chips, or fewer when nobody could call that much */
 export const mostYouCanPutIn = (game: GameState) =>
   legalActions(game).raise?.max ?? game.seats[HUMAN].stack + game.seats[HUMAN].bet;
+/** you come out of the finished hand with more than you went in with */
+export const youWon = () => (table.game?.result?.net[HUMAN] ?? 0) > 0;
 export const yourTurn = () => table.game?.turn === HUMAN;
 export const youAreIn = () => !!table.game && !table.game.seats[HUMAN].folded;

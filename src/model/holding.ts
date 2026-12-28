@@ -114,8 +114,8 @@ function mostCommon(cards: readonly number[]) {
   for (const card of cards) counts.set(rankOf(card), (counts.get(rankOf(card)) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1])[0][0];
 }
-/** five cards that make the score */
-function strongestFive(cards: readonly number[], score: number): Card[] {
+/** five cards that make the score; of equal ones the last given are kept */
+export function strongestFive(cards: readonly number[], score: number): Card[] {
   if (cards.length === 5) return cards.map(cardOf);
   for (let i = 0; i < cards.length; i++) {
     const fewer = cards.filter((_, k) => k !== i);
