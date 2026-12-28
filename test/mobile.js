@@ -206,7 +206,7 @@ try {
             (T.table.nudge = {
               action: {type: 'fold'},
               cost: 9,
-              reason: 'Folding here gives up about {-$9-} on average, since you win often enough.',
+              reason: 'Folding is {-rarely right-} here.',
             }),
         );
         await look(`${at}, "Sure?"`);

@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {advise, closeCall, sameAction, valueOf} from '../src/model/coach.ts';
 import {botAction, castCharacters} from '../src/model/bots.ts';
 import {idOf} from '../src/model/cards.ts';
-import {ordered, outsChoices} from '../src/model/explain.ts';
+import {explainMistake, ordered, outsChoices} from '../src/model/explain.ts';
 import {nextChips, roundToChips} from '../src/model/chips.ts';
 import {describeScore, evaluate} from '../src/model/evaluate.ts';
 import {
@@ -168,6 +168,10 @@ test('advice is legal, ranked and whole on every street, at each table size', ()
         }
         assert.ok(sameAction(advice.best, advice.options[0].action));
         assert.ok(advice.options.every((option) => option.expectedValue <= advice.options[0].expectedValue + 1e-6));
+        assert.ok(
+          advice.options.every((option) => option.frequency <= advice.options[0].frequency + 1e-6),
+          'the pick is the move to play most often',
+        );
         assert.ok(advice.why && advice.steps.length, 'words for it');
         for (const {choices, takeaway, clue} of advice.steps) {
           assert.doesNotMatch(
@@ -468,4 +472,13 @@ test("a hint's right answer stands in every place about as often", () => {
     places.every((count) => count > 520 && count < 680),
     `${places}`,
   );
+});
+
+test('"Sure?" blames the size where another one is played, and the move where it is not', () => {
+  const option = (action, frequency) => ({action, frequency, allIn: false, expectedValue: 0});
+  const [check, bet, shove] = [{type: 'check'}, {type: 'raise', to: 8}, {type: 'raise', to: 194}];
+  const mixed = {options: [option(check, 0.6), option(bet, 0.4), option(shove, 0)]};
+  assert.match(explainMistake(shove, mixed), /Too big/);
+  assert.match(explainMistake({type: 'raise', to: 2}, mixed), /Too small/);
+  assert.match(explainMistake(shove, {options: [option(check, 1), option(bet, 0)]}), /This is .*rarely right/);
 });

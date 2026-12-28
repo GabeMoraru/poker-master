@@ -1,6 +1,6 @@
 /* Your move: judged by the coach, asked about when it is costly (Hints), noted for the tab, then played. */
 import {closeCall, sameAction, valueOf, type Advice} from '../model/advice.ts';
-import {explainCost} from '../model/explain.ts';
+import {explainMistake} from '../model/explain.ts';
 import {applyAction, potSize, type Action, type GameState} from '../model/game.ts';
 import type {Reads} from '../model/reads.ts';
 import {viewFor} from '../model/view.ts';
@@ -30,7 +30,7 @@ export function act(action: Action, {confirmed = false} = {}): void {
     const value = valueOf(weighed, action);
     const cost = value === null ? 0 : Math.max(0, weighed.options[0].expectedValue - value);
     if (settings.learning === 'hints' && !confirmed && cost >= costlyFrom(potSize(game)))
-      table.nudge = {action, cost, reason: explainCost(action, advice, cost)};
+      table.nudge = {action, cost, reason: explainMistake(action, advice)};
     else play(game, action, cost);
   };
   if (settings.learning !== 'hints' || !isNewSize(advice, action, game)) return judge(advice);
