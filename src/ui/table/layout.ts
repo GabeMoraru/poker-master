@@ -34,6 +34,8 @@ export interface TableGeometry {
   hole: {x: number; y: number; width: number};
   board: {x: number; y: number; width: number};
   pot: {x: number; y: number};
+  /** the name of your hand, between the board and your cards */
+  handName: {x: number; y: number; size: number};
   /** the middle of the foot of your own chips, right of your cards, and how wide one chip is */
   yourStack: {x: number; y: number; chip: number};
   /** width of one chip in the pot's pile; null: no room for a pile over the pot's label */
@@ -64,6 +66,8 @@ const LEAST_TABLE_PX = 308;
 const EDGE_PX = 6;
 const POT_HEIGHT_PX = 24;
 const POT_GAP_PX = 5;
+/** the name of your hand needs this much between the board and your cards */
+const HAND_NAME_PX = 18;
 /** a pile of the pot's chips, five high */
 const POT_PILE_PX = 36;
 /** from the pot to the muck and to the burned cards */
@@ -138,10 +142,15 @@ export function tableGeometry(
   const boardWidth =
     players === 2 || betweenRows ? wide : cardWidth(width - 2 * (EDGE_PX + plateWidth + BET_REACH_PX + 2));
   const boardHeight = boardWidth * 1.4;
-  const boardY = betweenRows
+  const middleY = betweenRows
     ? (rowTop + rowBottom) / 2
     : (topY + TOP_PLATE_REACH_DOWN_PX + holeTop + POT_HEIGHT_PX + POT_GAP_PX) / 2;
+  // where your hand's name has no room under the board, the board and the pot give up the gap over them
+  const gap = holeTop - middleY - boardHeight / 2;
+  const boardY = middleY - clamp(0, HAND_NAME_PX - gap, Math.max(0, gap - 3));
   const pot = {x: cx, y: boardY - boardHeight / 2 - POT_GAP_PX - POT_HEIGHT_PX / 2};
+  // where the pot has moved up they lie a little lower than it, clear of the bets over them
+  const burnedY = pot.y + (middleY - boardY) / 2;
   // your chips stand between your cards and the edge, under the bet of the seat on your right
   const stackLeft = cx + holeWidth + 12;
   const pileRoom = pot.y - POT_HEIGHT_PX / 2 - (topY + TOP_PLATE_REACH_DOWN_PX);
@@ -154,6 +163,7 @@ export function tableGeometry(
     hole: {x: cx, y: cy + ry, width: holeWidth},
     board: {x: cx, y: boardY, width: boardWidth},
     pot,
+    handName: {x: cx, y: (boardY + boardHeight / 2 + holeTop) / 2, size: gap < HAND_NAME_PX ? 17 : 22},
     yourStack: {
       x: (stackLeft + width - EDGE_PX) / 2,
       y: holeTop + holeHeight,
@@ -161,7 +171,7 @@ export function tableGeometry(
     },
     potChip: pileRoom >= POT_PILE_PX ? 22 : null,
     muck: {x: cx - PILE_REACH_PX, y: pot.y},
-    burned: {x: cx + PILE_REACH_PX, y: pot.y},
+    burned: {x: cx + PILE_REACH_PX, y: burnedY},
     coachTop: tableBottom + 8,
     coachBottom: barTop - 8,
     barTop,

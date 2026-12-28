@@ -43,6 +43,9 @@ export const CATEGORIES = [
   'straight flush',
 ] as const;
 export const categoryOf = (score: number) => score >> 26;
+const ROYAL_FLUSH = (8 << 26) | 12;
+/** "two pair" */
+export const handType = (score: number) => (score === ROYAL_FLUSH ? 'royal flush' : CATEGORIES[categoryOf(score)]);
 
 /** strength of the first `count` card ids in `cards` */
 export function evaluate(cards: ArrayLike<number>, count = cards.length): number {
@@ -124,7 +127,7 @@ export function describeScore(score: number): string {
   const single = (index: number) => (index === 4 ? 'six' : RANK_NAME[index].slice(0, -1));
   switch (category) {
     case 8:
-      return score % 8192 === 12 ? 'a royal flush' : `a straight flush, ${single(lowMask)} high`;
+      return score === ROYAL_FLUSH ? 'a royal flush' : `a straight flush, ${single(lowMask)} high`;
     case 7:
       return `four ${name(highMask)}`;
     case 6:

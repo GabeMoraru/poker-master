@@ -43,6 +43,7 @@ const playToTheEnd = (p, action) =>
         boardSeen: all('.boardCard').filter((el) => getComputedStyle(el).opacity > 0.5).length,
         pot: document.querySelector('#pot')?.textContent.trim(),
         won: all('.chip.won').map((el) => ({at: center(el), seat: el.closest('.seat').dataset.seat})),
+        hand: document.querySelector('#handName:not([inert])')?.textContent,
         stack: document.querySelector('.you .stack').textContent,
         lit: all('.seat.winner').map((el) => el.dataset.seat),
         tossed: all('.flyingChip').filter((el) => getComputedStyle(el).opacity > 0.5).length,
@@ -172,6 +173,13 @@ try {
     'the five cards you won with light up',
   );
 
+  // your hand is named as each street lands, never before
+  await sitDown(p, {holes: {0: ['JS', '3H'], 1: ['KD', 'KC']}, moves: [{type: 'raise', to: 200}]});
+  const named = (await playToTheEnd(p, {type: 'call'})).frames;
+  for (const [hand, cards] of Object.entries({'High card': 3, Pair: 4, 'Two pair': 5}))
+    assert.equal(named.find((f) => f.hand === hand)?.boardSeen, cards, `${hand} shows with card ${cards}`);
+  assert.equal(named.at(-1).hand, 'Two pair', 'and stays to the end');
+
   // a split pot goes both ways, and nothing is won
   await sitDown(p, {
     holes: {0: ['AS', 'KH'], 1: ['AD', 'KC']},
@@ -218,7 +226,9 @@ try {
   assert.deepEqual(await still.evaluate(() => [...globalThis.moved]), [], 'with reduced motion nothing moves');
 
   assert.deepEqual(errors, []);
-  console.log('Passed motion: deal, dealer button, resume, last move, runout, pot, split pot, reduced motion');
+  console.log(
+    'Passed motion: deal, dealer button, resume, last move, runout, hand name, pot, split pot, reduced motion',
+  );
 } finally {
   await browser.close();
 }
